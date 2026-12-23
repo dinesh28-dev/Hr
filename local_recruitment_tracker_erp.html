@@ -1,0 +1,2061 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RecruitTrack Local ERP — Candidate & Call Screening</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Inter Font -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- SheetJS for Excel (.xlsx) Export/Import (Graceful CSV fallback if offline) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" defer></script>
+    <!-- PDF.js for client-side PDF resume text extraction (Graceful fallback if offline) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" defer></script>
+    <!-- Mammoth.js for client-side DOCX text extraction (Graceful fallback if offline) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js" defer></script>
+
+    <style>
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            background-color: #f8fafc;
+            color: #0f172a;
+        }
+        /* Crisp Spreadsheet Table Styling */
+        .erp-table th {
+            white-space: nowrap;
+            position: sticky;
+            top: 0;
+            background-color: #f1f5f9;
+            z-index: 10;
+            border-bottom: 2px solid #cbd5e1;
+            border-right: 1px solid #e2e8f0;
+        }
+        .erp-table td {
+            border-bottom: 1px solid #e2e8f0;
+            border-right: 1px solid #f1f5f9;
+            white-space: nowrap;
+            max-width: 240px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .erp-table tbody tr:hover {
+            background-color: #eef2ff !important;
+        }
+        .missing-cell {
+            background-color: #fffbeb;
+            color: #b45309;
+            font-style: italic;
+        }
+        /* Custom Scrollbars */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+        /* Slide-over drawer transition */
+        .drawer-overlay {
+            transition: opacity 0.2s ease-in-out;
+        }
+        .drawer-panel {
+            transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        /* Subtle highlight for missing input fields in Phone Call Mode */
+        .field-missing-input {
+            background-color: #fffbeb !important;
+            border-color: #f59e0b !important;
+        }
+        .field-missing-input:focus {
+            box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.25) !important;
+            border-color: #d97706 !important;
+        }
+        /* Subtle Bottom-Right Watermark Overlay */
+        .erp-watermark {
+            position: fixed;
+            bottom: 18px;
+            right: 24px;
+            pointer-events: none;
+            z-index: 25;
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+        }
+        .erp-watermark-text {
+            font-size: 1.5rem;
+            font-weight: 800;
+            letter-spacing: 0.14em;
+            color: rgba(15, 23, 42, 0.08);
+            text-transform: uppercase;
+            white-space: nowrap;
+            user-select: none;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- Background Watermark -->
+    <div class="erp-watermark" aria-hidden="true">
+        <span class="erp-watermark-text">Dinesh S</span>
+    </div>
+
+    <!-- Top Navigation Header -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+        <div class="max-w-[1600px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+            <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-xl bg-indigo-600 flex items-center justify-center text-white shadow-sm">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-base sm:text-lg font-bold text-slate-900 leading-tight flex items-center gap-2">
+                        RecruitTrack Local ERP
+                    </h1>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2">
+                <!-- Live Excel Auto-Sync Pill & Controls -->
+                <div id="excelSyncGroup" class="hidden md:flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50">
+                    <span id="excelSyncDot" class="w-2 h-2 rounded-full bg-slate-400 shrink-0"></span>
+                    <span id="excelSyncStatusText" class="text-[11px] font-medium text-slate-600 max-w-[180px] truncate">Excel: Not Linked</span>
+                    <button type="button" id="linkExcelBtn" class="ml-1 px-2 py-1 rounded text-[11px] font-semibold bg-white border border-slate-300 text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 hover:border-indigo-300 transition" title="Link an existing .xlsx file for automatic live updates">
+                        Link
+                    </button>
+                    <button type="button" id="createExcelBtn" class="px-2 py-1 rounded text-[11px] font-semibold bg-white border border-slate-300 text-slate-700 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-300 transition" title="Create and link a new .xlsx file for automatic live updates">
+                        New
+                    </button>
+                    <button type="button" id="reconnectExcelBtn" class="hidden px-2 py-1 rounded text-[11px] font-semibold bg-amber-100 border border-amber-300 text-amber-800 hover:bg-amber-200 transition">
+                        Reconnect
+                    </button>
+                    <button type="button" id="unlinkExcelBtn" class="hidden px-1.5 py-1 rounded text-[11px] font-semibold text-slate-400 hover:text-rose-600 transition" title="Unlink live Excel file">
+                        ✕
+                    </button>
+                </div>
+
+                <!-- Import Excel / CSV -->
+                <label class="cursor-pointer inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs sm:text-sm font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 transition shadow-sm">
+                    <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path>
+                    </svg>
+                    <span class="hidden sm:inline">Import</span>
+                    <input type="file" id="importExcelInput" accept=".xlsx,.xls,.csv" class="hidden">
+                </label>
+
+                <!-- Export Excel -->
+                <button id="exportExcelBtn" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs sm:text-sm font-medium text-white bg-emerald-600 hover:bg-emerald-700 transition shadow-sm">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path>
+                    </svg>
+                    <span>Export Excel</span>
+                </button>
+
+                <!-- Manual Add -->
+                <button id="addManualBtn" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs sm:text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 transition shadow-sm">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"></path>
+                    </svg>
+                    <span class="hidden sm:inline">Add Candidate</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Container -->
+    <main class="flex-1 max-w-[1600px] w-full mx-auto px-4 sm:px-6 py-5 space-y-5">
+
+        <!-- Pipeline Stage Tabs -->
+        <nav class="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3" aria-label="ERP Workflow Stages">
+            <button type="button" id="tabDashboard" onclick="switchWorkflowView('dashboard', 'dashboard')" class="wf-tab px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 text-white shadow-sm transition flex items-center gap-1.5">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 5a1 1 0 011-1h4a1 1 0 011 1v5a1 1 0 01-1 1H5a1 1 0 01-1-1V5zM14 5a1 1 0 011-1h4a1 1 0 011 1v2a1 1 0 01-1 1h-4a1 1 0 01-1-1V5zM4 15a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1H5a1 1 0 01-1-1v-4zM14 12a1 1 0 011-1h4a1 1 0 011 1v7a1 1 0 01-1 1h-4a1 1 0 01-1-1v-7z"></path>
+                </svg>
+                <span>Dashboard</span>
+            </button>
+            <span class="hidden md:inline text-slate-300">|</span>
+            <button type="button" id="tabStageAll" onclick="switchWorkflowView('screening', 'all')" class="wf-tab px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-600 border border-slate-200 hover:bg-slate-50 transition flex items-center gap-1.5">
+                <span>All Screening</span>
+                <span id="cnt_all" class="px-1.5 py-0.5 rounded-full text-[10px] bg-slate-100 text-slate-700">0</span>
+            </button>
+            <button type="button" id="tabStage1" onclick="switchWorkflowView('screening', 'resume')" class="wf-tab px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-600 border border-slate-200 hover:bg-slate-50 transition flex items-center gap-1.5">
+                <span>1. Resume</span>
+                <span id="cnt_resume" class="px-1.5 py-0.5 rounded-full text-[10px] bg-slate-100 text-slate-700">0</span>
+            </button>
+            <button type="button" id="tabStage2" onclick="switchWorkflowView('screening', 'screening')" class="wf-tab px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-600 border border-slate-200 hover:bg-slate-50 transition flex items-center gap-1.5">
+                <span>2. Screening</span>
+                <span id="cnt_screening" class="px-1.5 py-0.5 rounded-full text-[10px] bg-amber-100 text-amber-800">0</span>
+            </button>
+            <button type="button" id="tabStage3" onclick="switchWorkflowView('screening', 'interview')" class="wf-tab px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-600 border border-slate-200 hover:bg-slate-50 transition flex items-center gap-1.5">
+                <span>3. Interview</span>
+                <span id="cnt_interview" class="px-1.5 py-0.5 rounded-full text-[10px] bg-indigo-100 text-indigo-800">0</span>
+            </button>
+            <span class="hidden md:inline text-slate-300">|</span>
+            <button type="button" id="tabStage4" onclick="switchWorkflowView('selected', 'documents')" class="wf-tab px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-600 border border-slate-200 hover:bg-emerald-50 transition flex items-center gap-1.5">
+                <span>4. Documents</span>
+                <span id="cnt_documents" class="px-1.5 py-0.5 rounded-full text-[10px] bg-emerald-100 text-emerald-800">0</span>
+            </button>
+            <button type="button" id="tabStage5" onclick="switchWorkflowView('selected', 'salary')" class="wf-tab px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-600 border border-slate-200 hover:bg-emerald-50 transition flex items-center gap-1.5">
+                <span>5. Salary</span>
+                <span id="cnt_salary" class="px-1.5 py-0.5 rounded-full text-[10px] bg-emerald-100 text-emerald-800">0</span>
+            </button>
+            <button type="button" id="tabStage6" onclick="switchWorkflowView('selected', 'offer')" class="wf-tab px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-600 border border-slate-200 hover:bg-emerald-50 transition flex items-center gap-1.5">
+                <span>6. Offer Letter</span>
+                <span id="cnt_offer" class="px-1.5 py-0.5 rounded-full text-[10px] bg-emerald-100 text-emerald-800">0</span>
+            </button>
+            <button type="button" id="tabStage7" onclick="switchWorkflowView('selected', 'onboarding')" class="wf-tab px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-600 border border-slate-200 hover:bg-emerald-50 transition flex items-center gap-1.5">
+                <span>7. Onboarding</span>
+                <span id="cnt_onboarding" class="px-1.5 py-0.5 rounded-full text-[10px] bg-emerald-100 text-emerald-800">0</span>
+            </button>
+        </nav>
+
+        <!-- TAB 0: Executive Analytics Dashboard -->
+        <div id="dashboardTabView" class="space-y-5">
+            <!-- Welcome / Quick Actions Banner -->
+            <section class="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 rounded-2xl p-5 sm:p-6 text-white shadow-md flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div>
+                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-indigo-500/30 text-indigo-200 border border-indigo-400/30 mb-2">
+                        Executive Overview
+                    </span>
+                    <h2 class="text-xl sm:text-2xl font-bold tracking-tight">Recruitment Pipeline Dashboard</h2>
+                    <p class="text-xs sm:text-sm text-slate-300 mt-1">Real-time visibility across all 7 stages from Resume Collection to Onboarding.</p>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                    <button type="button" onclick="switchWorkflowView('screening', 'all')" class="px-4 py-2 rounded-lg text-xs font-semibold bg-white text-slate-900 hover:bg-slate-100 transition shadow-sm">
+                        Open Screening Table
+                    </button>
+                    <button type="button" onclick="document.getElementById('addManualBtn').click()" class="px-4 py-2 rounded-lg text-xs font-semibold bg-indigo-600 text-white hover:bg-indigo-500 transition shadow-sm">
+                        + Add Candidate
+                    </button>
+                </div>
+            </section>
+
+            <!-- Dashboard Top KPI Cards -->
+            <section class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+                    <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Total Pipeline</p>
+                    <div class="flex items-baseline justify-between mt-2">
+                        <p id="dashTotal" class="text-3xl font-bold text-slate-900">0</p>
+                        <span class="text-[11px] font-medium text-slate-500">candidates</span>
+                    </div>
+                </div>
+                <div class="bg-white rounded-xl border border-indigo-200 p-5 shadow-sm">
+                    <p class="text-xs font-semibold text-indigo-700 uppercase tracking-wider">Active Interviews</p>
+                    <div class="flex items-baseline justify-between mt-2">
+                        <p id="dashInterviews" class="text-3xl font-bold text-indigo-600">0</p>
+                        <span class="text-[11px] font-medium text-indigo-600">scheduled</span>
+                    </div>
+                </div>
+                <div class="bg-white rounded-xl border border-emerald-200 p-5 shadow-sm">
+                    <p class="text-xs font-semibold text-emerald-700 uppercase tracking-wider">Selection Rate</p>
+                    <div class="flex items-baseline justify-between mt-2">
+                        <p id="dashConversion" class="text-3xl font-bold text-emerald-600">0%</p>
+                        <span id="dashSelectedCount" class="text-[11px] font-medium text-emerald-700">0 selected</span>
+                    </div>
+                </div>
+                <div class="bg-white rounded-xl border border-amber-200 p-5 shadow-sm">
+                    <p class="text-xs font-semibold text-amber-700 uppercase tracking-wider">Action Needed</p>
+                    <div class="flex items-baseline justify-between mt-2">
+                        <p id="dashPending" class="text-3xl font-bold text-amber-600">0</p>
+                        <span class="text-[11px] font-medium text-amber-700">missing info</span>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Decision Summary Cards (Clickable) -->
+            <section class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <button type="button" onclick="openDecisionFilter('Selected')" class="text-left bg-white rounded-xl border border-emerald-200 hover:border-emerald-400 hover:bg-emerald-50/40 p-4 shadow-sm transition group flex items-center justify-between">
+                    <div>
+                        <p class="text-xs font-semibold text-emerald-700 uppercase tracking-wider">Selected</p>
+                        <p id="dashDecisionSelected" class="text-2xl font-bold text-emerald-600 mt-1">0</p>
+                        <p class="text-[11px] text-slate-500 mt-0.5 group-hover:text-emerald-700">Click to view candidates →</p>
+                    </div>
+                    <div class="w-10 h-10 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center font-bold text-lg">✓</div>
+                </button>
+                <button type="button" onclick="openDecisionFilter('Hold')" class="text-left bg-white rounded-xl border border-amber-200 hover:border-amber-400 hover:bg-amber-50/40 p-4 shadow-sm transition group flex items-center justify-between">
+                    <div>
+                        <p class="text-xs font-semibold text-amber-700 uppercase tracking-wider">Hold</p>
+                        <p id="dashDecisionHold" class="text-2xl font-bold text-amber-600 mt-1">0</p>
+                        <p class="text-[11px] text-slate-500 mt-0.5 group-hover:text-amber-700">Click to view candidates →</p>
+                    </div>
+                    <div class="w-10 h-10 rounded-full bg-amber-100 text-amber-600 flex items-center justify-center font-bold text-lg">⏸</div>
+                </button>
+                <button type="button" onclick="openDecisionFilter('Rejected')" class="text-left bg-white rounded-xl border border-rose-200 hover:border-rose-400 hover:bg-rose-50/40 p-4 shadow-sm transition group flex items-center justify-between">
+                    <div>
+                        <p class="text-xs font-semibold text-rose-700 uppercase tracking-wider">Rejected</p>
+                        <p id="dashDecisionRejected" class="text-2xl font-bold text-rose-600 mt-1">0</p>
+                        <p class="text-[11px] text-slate-500 mt-0.5 group-hover:text-rose-700">Click to view candidates →</p>
+                    </div>
+                    <div class="w-10 h-10 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center font-bold text-lg">✕</div>
+                </button>
+            </section>
+
+            <!-- Main Analytics Grid -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                <!-- 7-Stage Pipeline Funnel -->
+                <section class="lg:col-span-7 bg-white rounded-xl border border-slate-200 shadow-sm p-5">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+                        <div>
+                            <h3 class="text-sm font-bold text-slate-900">7-Stage Recruitment Funnel</h3>
+                            <p class="text-xs text-slate-500">Day-wise &amp; Month-wise counts — click any stage to view candidates</p>
+                        </div>
+                        <div class="flex items-center gap-2 text-[11px]">
+                            <input type="date" id="dashFilterDate" class="rounded-lg border border-slate-300 px-2 py-1 text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500" title="Filter Day-wise count">
+                            <input type="month" id="dashFilterMonth" class="rounded-lg border border-slate-300 px-2 py-1 text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500" title="Filter Month-wise count">
+                        </div>
+                    </div>
+                    <div id="dashFunnelContainer" class="space-y-3">
+                        <!-- Rendered by JS -->
+                    </div>
+                </section>
+
+                <!-- Upcoming Interviews & Quick Follow-up -->
+                <section class="lg:col-span-5 bg-white rounded-xl border border-slate-200 shadow-sm p-5 flex flex-col">
+                    <div class="flex items-center justify-between mb-4">
+                        <div>
+                            <h3 class="text-sm font-bold text-slate-900">Scheduled Interviews</h3>
+                            <p class="text-xs text-slate-500">Click a candidate to open Phone Call Mode</p>
+                        </div>
+                        <button type="button" onclick="switchWorkflowView('screening', 'interview')" class="text-xs font-semibold text-indigo-600 hover:text-indigo-800">View all</button>
+                    </div>
+                    <div id="dashUpcomingList" class="space-y-2.5 flex-1">
+                        <!-- Rendered by JS -->
+                    </div>
+                </section>
+            </div>
+        </div>
+        <!-- END TAB 0 -->
+
+        <!-- TAB 1: Screening & Interviews View -->
+        <div id="screeningTabView" class="hidden space-y-5">
+            <!-- Resume Upload & Auto-Parse Card -->
+            <section class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+                <div class="p-4 sm:p-5 flex flex-col md:flex-row items-stretch md:items-center gap-4">
+                    <div id="dropZone" class="flex-1 border-2 border-dashed border-slate-300 hover:border-indigo-400 rounded-xl p-4 sm:p-5 text-center cursor-pointer transition bg-slate-50/50 hover:bg-indigo-50/30">
+                        <input type="file" id="resumeFileInput" accept=".pdf,.docx,.txt" class="hidden">
+                        <div class="flex flex-col sm:flex-row items-center justify-center gap-3">
+                            <div class="w-10 h-10 rounded-full bg-indigo-100 text-indigo-600 flex items-center justify-center shrink-0">
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"></path>
+                                </svg>
+                            </div>
+                            <div class="text-center sm:text-left">
+                                <p class="text-sm font-semibold text-slate-800">Drop a Resume here or <span class="text-indigo-600 underline">browse</span></p>
+                                <p class="text-xs text-slate-500">Supports PDF, DOCX, TXT — auto-extracts Name, Phone, Education &amp; more</p>
+                            </div>
+                        </div>
+                        <p id="parseStatus" class="hidden mt-2 text-xs font-semibold text-indigo-600"></p>
+                    </div>
+                    <div class="flex md:flex-col gap-2 shrink-0 justify-center">
+                        <button type="button" id="togglePasteBoxBtn" class="px-4 py-2 rounded-lg text-xs font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 transition shadow-sm">
+                            Paste Resume Text
+                        </button>
+                    </div>
+                </div>
+                <!-- Collapsible Paste Resume Text Box -->
+                <div id="pasteTextPanel" class="hidden px-5 pb-5 border-t border-slate-100 pt-4 bg-slate-50/40">
+                    <label class="block text-xs font-semibold text-slate-700 mb-1.5">Paste raw resume text (great for scanned PDFs or WhatsApp forwards):</label>
+                    <textarea id="pasteResumeTextarea" rows="4" class="w-full rounded-lg border border-slate-300 p-3 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder="Paste candidate resume text here..."></textarea>
+                    <div class="mt-2.5 flex justify-end gap-2">
+                        <button id="cancelPasteBtn" class="px-3 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-200 transition">Cancel</button>
+                        <button id="extractPasteBtn" class="px-4 py-1.5 rounded-lg text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 transition">Extract &amp; Open Call Drawer</button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Excel-Format Data Table Section -->
+            <section class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
+                <!-- Toolbar -->
+                <div class="px-4 py-3 border-b border-slate-200 flex flex-col md:flex-row md:items-center justify-between gap-3">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <!-- Search -->
+                        <div class="relative">
+                            <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
+                            </svg>
+                            <input type="text" id="searchInput" placeholder="Search name, phone, role..." class="pl-9 pr-3 py-1.5 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 w-56 sm:w-64">
+                        </div>
+
+                        <!-- Filter Pills -->
+                        <div class="inline-flex flex-wrap rounded-lg border border-slate-200 p-0.5 bg-slate-100 text-xs font-medium">
+                            <button data-filter="all" class="filter-btn px-3 py-1.5 rounded-md bg-white text-slate-900 shadow-sm transition">All</button>
+                            <button data-filter="missing" class="filter-btn px-3 py-1.5 rounded-md text-slate-600 hover:text-slate-900 transition">Missing Info</button>
+                            <button data-filter="scheduled" class="filter-btn px-3 py-1.5 rounded-md text-slate-600 hover:text-slate-900 transition">Scheduled</button>
+                            <button data-filter="complete" class="filter-btn px-3 py-1.5 rounded-md text-slate-600 hover:text-slate-900 transition">Complete</button>
+                            <button data-filter="Selected" class="filter-btn px-3 py-1.5 rounded-md text-emerald-700 hover:bg-emerald-50 transition">Selected</button>
+                            <button data-filter="Hold" class="filter-btn px-3 py-1.5 rounded-md text-amber-700 hover:bg-amber-50 transition">Hold</button>
+                            <button data-filter="Rejected" class="filter-btn px-3 py-1.5 rounded-md text-rose-700 hover:bg-rose-50 transition">Rejected</button>
+                        </div>
+                    </div>
+
+                    <div class="flex items-center gap-2 text-xs text-slate-500">
+                        <span>Click any row to open <strong>Phone Call Mode</strong></span>
+                        <button id="clearAllBtn" class="ml-2 text-rose-600 hover:text-rose-800 font-medium hover:underline">Clear All Data</button>
+                    </div>
+                </div>
+
+                <!-- Resume Folder Path Bar for Clickable Excel Hyperlinks -->
+                <div class="px-4 py-2 border-b border-slate-200 bg-indigo-50/40 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span class="text-slate-600 font-medium">Excel Resume Hyperlink Folder:</span>
+                    <div class="flex items-center gap-2 flex-1 sm:flex-none">
+                        <input type="text" id="resumeFolderPathInput" placeholder="e.g., C:\Resumes\ or Resumes/" class="flex-1 sm:w-72 rounded-lg border border-indigo-200 bg-white px-2.5 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        <button type="button" id="saveResumeFolderBtn" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-indigo-600 text-white hover:bg-indigo-700 transition">Save Path</button>
+                    </div>
+                </div>
+
+                <!-- Horizontal Scroll Spreadsheet Table -->
+                <div class="overflow-x-auto max-h-[540px]">
+                    <table class="w-full text-left border-collapse erp-table text-xs sm:text-sm">
+                        <thead>
+                            <tr class="text-[11px] font-semibold text-slate-700 uppercase tracking-wide">
+                                <th class="px-3 py-3 text-center w-14">Sl.No</th>
+                                <th class="px-3 py-3">Date</th>
+                                <th class="px-3 py-3">Name</th>
+                                <th class="px-3 py-3">Current Employer</th>
+                                <th class="px-3 py-3">Education Details</th>
+                                <th class="px-3 py-3">Position</th>
+                                <th class="px-3 py-3">Phone No</th>
+                                <th class="px-3 py-3">Remarks</th>
+                                <th class="px-3 py-3">Current Take Home</th>
+                                <th class="px-3 py-3">Expected Take Home</th>
+                                <th class="px-3 py-3">Interview Date</th>
+                                <th class="px-3 py-3">Interview Time</th>
+                                <th class="px-3 py-3">Notice Period</th>
+                                <th class="px-3 py-3">Resume</th>
+                                <th class="px-3 py-3 text-center sticky right-0 bg-slate-100 border-l border-slate-200">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody id="candidatesTableBody" class="divide-y divide-slate-100 bg-white">
+                            <!-- Rows injected via JS -->
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Empty State -->
+                <div id="emptyState" class="hidden py-14 text-center px-4">
+                    <div class="w-12 h-12 mx-auto rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mb-3">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4"></path>
+                        </svg>
+                    </div>
+                    <h3 class="text-sm font-semibold text-slate-800">No candidates found</h3>
+                    <p class="text-xs text-slate-500 mt-1">Upload a resume above, import an Excel sheet, or click "Add Candidate" to get started.</p>
+                </div>
+            </section>
+        </div>
+        <!-- END TAB 1 -->
+
+        <!-- TAB 2: Selected Candidates — Document Collection & Salary Discussion -->
+        <div id="selectedTabView" class="hidden space-y-5">
+            <!-- Selected KPIs -->
+            <section class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+                <div class="bg-white rounded-xl border border-emerald-200 p-4 shadow-sm">
+                    <p class="text-xs font-medium text-emerald-700 uppercase tracking-wider">Selected Candidates</p>
+                    <p id="selKpiTotal" class="text-2xl font-bold text-emerald-600 mt-1">0</p>
+                </div>
+                <div class="bg-white rounded-xl border border-amber-200 p-4 shadow-sm">
+                    <p class="text-xs font-medium text-amber-700 uppercase tracking-wider">Docs Pending</p>
+                    <p id="selKpiDocsPending" class="text-2xl font-bold text-amber-600 mt-1">0</p>
+                </div>
+                <div class="bg-white rounded-xl border border-indigo-200 p-4 shadow-sm">
+                    <p class="text-xs font-medium text-indigo-700 uppercase tracking-wider">Salary Discussion</p>
+                    <p id="selKpiSalaryPending" class="text-2xl font-bold text-indigo-600 mt-1">0</p>
+                </div>
+                <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+                    <p class="text-xs font-medium text-slate-600 uppercase tracking-wider">Offer Agreed</p>
+                    <p id="selKpiAgreed" class="text-2xl font-bold text-slate-900 mt-1">0</p>
+                </div>
+            </section>
+
+            <!-- Selected Pipeline Table -->
+            <section class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+                <div class="px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 bg-emerald-50/40">
+                    <div>
+                        <h2 class="text-sm font-bold text-slate-900">Selected Candidates — Document Collection &amp; Salary Discussion</h2>
+                        <p class="text-xs text-slate-500">Check off collected documents and update salary negotiation live. Syncs to the <code class="font-semibold text-emerald-700">Selected_Onboarding</code> sheet in Excel.</p>
+                    </div>
+                    <div class="flex items-center gap-2 w-full sm:w-auto">
+                        <input type="url" id="docGoogleFormInput" placeholder="Paste Google Form link for docs..." class="flex-1 sm:w-72 rounded-lg border border-emerald-300 bg-white px-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                        <button type="button" id="saveDocFormUrlBtn" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 text-white hover:bg-emerald-700 transition shrink-0">Save Link</button>
+                    </div>
+                </div>
+                <div class="overflow-x-auto max-h-[600px]">
+                    <table class="w-full text-left border-collapse erp-table text-xs sm:text-sm">
+                        <thead>
+                            <tr class="text-[11px] font-semibold text-slate-700 uppercase tracking-wide">
+                                <th class="px-3 py-3 text-center w-12">Sl.No</th>
+                                <th class="px-3 py-3">Candidate &amp; Role</th>
+                                <th class="px-3 py-3">Workflow Stage</th>
+                                <th class="px-3 py-3">Phone No</th>
+                                <th class="px-3 py-3">Document Collection Checklist</th>
+                                <th class="px-3 py-3">Salary Status</th>
+                                <th class="px-3 py-3">Offered Salary</th>
+                                <th class="px-3 py-3">Joining Date</th>
+                                <th class="px-3 py-3">Notes</th>
+                                <th class="px-3 py-3 text-center">Move Back</th>
+                            </tr>
+                        </thead>
+                        <tbody id="selectedTableBody" class="divide-y divide-slate-100 bg-white">
+                            <!-- Rows injected via JS -->
+                        </tbody>
+                    </table>
+                </div>
+                <div id="selectedEmptyState" class="hidden py-14 text-center px-4">
+                    <div class="w-12 h-12 mx-auto rounded-full bg-emerald-50 text-emerald-500 flex items-center justify-center mb-3">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                        </svg>
+                    </div>
+                    <h3 class="text-sm font-semibold text-slate-800">No selected candidates yet</h3>
+                    <p class="text-xs text-slate-500 mt-1">Open any candidate in <strong>Screening &amp; Interviews</strong> and click <strong>"✓ Selected"</strong>.</p>
+                </div>
+            </section>
+        </div>
+        <!-- END TAB 2 -->
+    </main>
+
+    <!-- Phone Call Mode / Side-by-Side Candidate Drawer -->
+    <div id="drawerBackdrop" class="fixed inset-0 bg-slate-900/40 backdrop-blur-[1px] z-40 hidden drawer-overlay opacity-0" onclick="closeDrawer()"></div>
+    <aside id="candidateDrawer" class="fixed top-0 right-0 h-full w-full max-w-lg bg-white shadow-2xl z-50 transform translate-x-full drawer-panel flex flex-col border-l border-slate-200">
+        <!-- Drawer Header -->
+        <div class="px-5 py-4 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
+            <div>
+                <div class="flex items-center gap-2">
+                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-100 text-indigo-700">Phone Call Mode</span>
+                    <span id="drawerSlNo" class="text-xs font-medium text-slate-500">Sl.No #1</span>
+                </div>
+                <h3 id="drawerTitle" class="text-base font-bold text-slate-900 mt-0.5">Verify Candidate Details</h3>
+            </div>
+            <button onclick="closeDrawer()" class="p-2 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 transition">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"></path>
+                </svg>
+            </button>
+        </div>
+
+        <!-- Drawer Body -->
+        <div class="flex-1 overflow-y-auto p-5 space-y-5">
+            <!-- Missing Fields Alert -->
+            <div id="drawerMissingBanner" class="hidden bg-amber-50 border border-amber-200 rounded-xl p-3 flex items-start gap-2.5 text-xs text-amber-800">
+                <svg class="w-4 h-4 text-amber-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path>
+                </svg>
+                <div>
+                    <span class="font-semibold">Ask on phone call:</span>
+                    <span id="drawerMissingList">Current Take Home, Expected Take Home, Notice Period</span>
+                </div>
+            </div>
+
+            <!-- Resume Quick Action Card -->
+            <div id="drawerResumeCard" class="hidden bg-indigo-50/60 border border-indigo-200 rounded-xl p-3 flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <svg class="w-5 h-5 text-indigo-600 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+                    </svg>
+                    <span id="drawerResumeName" class="text-xs font-semibold text-indigo-900 truncate">resume.pdf</span>
+                </div>
+                <button type="button" id="drawerDownloadResumeBtn" class="px-3 py-1 rounded-lg text-xs font-semibold bg-white border border-indigo-200 text-indigo-700 hover:bg-indigo-100 transition shrink-0">
+                    Open / Download
+                </button>
+            </div>
+
+            <!-- Form -->
+            <form id="drawerForm" class="space-y-4">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Date</label>
+                        <input type="date" id="f_date" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Phone No *</label>
+                        <div class="flex gap-1.5">
+                            <input type="text" id="f_phone" placeholder="+91 9876543210" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                            <a id="callNowLink" href="#" class="px-2.5 py-2 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 flex items-center justify-center" title="Call Candidate">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z"></path>
+                                </svg>
+                            </a>
+                        </div>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Candidate Name *</label>
+                    <input type="text" id="f_name" placeholder="Full Name" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Position / Role</label>
+                        <input type="text" id="f_position" placeholder="e.g., Production Engineer" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Current Employer</label>
+                        <input type="text" id="f_employer" placeholder="Company Name" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Customer Site</label>
+                    <input type="text" id="f_customerSite" placeholder="e.g., Client / Plant / Site Name" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Education Details</label>
+                    <input type="text" id="f_education" placeholder="e.g., B.E Mechanical / DME / B.Sc" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                </div>
+
+                <!-- Compensation & Notice Period (Highlighted Amber if Missing) -->
+                <div class="pt-2 border-t border-slate-200">
+                    <p class="text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-3">Phone Call Screening Details</p>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Current Take Home</label>
+                            <input type="text" id="f_currentSalary" placeholder="e.g., 25,000 / month" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Expected Take Home</label>
+                            <input type="text" id="f_expectedSalary" placeholder="e.g., 32,000 / month" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-3.5">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Notice Period</label>
+                            <input type="text" id="f_notice" placeholder="e.g., Immediate / 30 days" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Interview Date</label>
+                            <input type="date" id="f_interviewDate" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Interview Time</label>
+                            <input type="time" id="f_interviewTime" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        </div>
+                    </div>
+
+                    <div class="mt-3.5">
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Shift Preference / Availability</label>
+                        <select id="f_shift" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                            <option value="">-- Select Shift --</option>
+                            <option value="General Shift">General Shift</option>
+                            <option value="A Shift (Morning)">A Shift (Morning)</option>
+                            <option value="B Shift (Afternoon)">B Shift (Afternoon)</option>
+                            <option value="C Shift (Night)">C Shift (Night)</option>
+                            <option value="Rotational Shift">Rotational Shift</option>
+                        </select>
+                    </div>
+
+                    <div class="mt-3.5">
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Microsoft Teams Meeting Link</label>
+                        <input type="url" id="f_teamsLink" placeholder="https://teams.microsoft.com/l/meetup-join/..." class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    </div>
+
+                    <div class="mt-3.5">
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Remarks</label>
+                        <textarea id="f_remarks" rows="2" placeholder="Call notes, availability, feedback..." class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+                    </div>
+
+                    <!-- Additional Screening Details -->
+                    <div class="mt-4 pt-3 border-t border-slate-200 space-y-3">
+                        <p class="text-[11px] font-bold text-indigo-700 uppercase tracking-wider">Additional Screening Form</p>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700 mb-1">Total Experience</label>
+                                <input type="text" id="f_experience" placeholder="e.g., 3.5 Years" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700 mb-1">Current Location</label>
+                                <input type="text" id="f_location" placeholder="e.g., Chennai / Sriperumbudur" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                            </div>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Key Skills</label>
+                            <textarea id="f_skills" rows="2" placeholder="e.g., AutoCAD, Quality Control, PLC, MS Excel..." class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Reason for Resignation / Job Change</label>
+                            <textarea id="f_resignationReason" rows="2" placeholder="e.g., Career growth, relocation, salary hike..." class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+                        </div>
+                    </div>
+
+                    <div class="mt-3.5">
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Current Workflow Stage &amp; Decision</label>
+                        <div class="flex flex-col sm:flex-row gap-2">
+                            <select id="f_workflowStage" class="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                                <option value="resume">1. Resume Collection</option>
+                                <option value="screening">2. Screening</option>
+                                <option value="interview">3. Interview Scheduling</option>
+                                <option value="documents">4. Document Collection</option>
+                                <option value="salary">5. Salary Discussion</option>
+                                <option value="offer">6. Offer Letter Preparation</option>
+                                <option value="onboarding">7. Onboarding</option>
+                            </select>
+                            <select id="f_decision" class="sm:w-32 rounded-lg border border-slate-300 px-2.5 py-2 text-sm font-medium bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                                <option value="Pending">Pending</option>
+                                <option value="Selected">Selected</option>
+                                <option value="Hold">Hold</option>
+                                <option value="Rejected">Rejected</option>
+                            </select>
+                        </div>
+                        <div class="flex flex-wrap gap-2 mt-2">
+                            <button type="button" onclick="setCandidateDecision('Selected')" class="flex-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition">
+                                ✓ Selected
+                            </button>
+                            <button type="button" onclick="setCandidateDecision('Hold')" class="flex-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100 transition">
+                                ⏸ Hold
+                            </button>
+                            <button type="button" onclick="setCandidateDecision('Rejected')" class="flex-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 transition">
+                                ✕ Rejected
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="mt-3.5 pt-3 border-t border-slate-200 flex items-center justify-between gap-2">
+                        <label class="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
+                            <input type="checkbox" id="f_autoWhatsApp" checked class="w-4 h-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500">
+                            <span>Auto-open WhatsApp on interview save</span>
+                        </label>
+                        <button type="button" id="toggleWaSettingsBtn" class="text-[11px] font-semibold text-indigo-600 hover:text-indigo-800">
+                            Template Settings
+                        </button>
+                    </div>
+
+                    <div id="waSettingsPanel" class="hidden mt-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
+                        <div>
+                            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Company Name</label>
+                            <input type="text" id="wa_company" placeholder="e.g., ABC Manufacturing" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            <div>
+                                <label class="block text-[11px] font-semibold text-slate-600 mb-1">HR / Sender Name</label>
+                                <input type="text" id="wa_hrName" placeholder="HR Team" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-semibold text-slate-600 mb-1">Venue / Location (Optional)</label>
+                                <input type="text" id="wa_venue" placeholder="Office address or Online" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </form>
+        </div>
+
+        <!-- Drawer Footer -->
+        <div class="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2">
+            <button type="button" id="drawerDeleteBtn" class="px-3 py-2 rounded-lg text-xs font-semibold text-rose-600 hover:bg-rose-50 border border-transparent hover:border-rose-200 transition">
+                Delete Row
+            </button>
+            <div class="flex items-center gap-2">
+                <button type="button" onclick="closeDrawer()" class="px-3.5 py-2 rounded-lg text-xs font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 transition">
+                    Cancel
+                </button>
+                <button type="button" id="drawerWhatsAppBtn" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 shadow-sm transition">
+                    <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24">
+                        <path d="M12.04 2c-5.46 0-9.91 4.45-9.91 9.91 0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.816 9.816 0 0012.04 2zm0 18.15c-1.48 0-2.93-.4-4.2-1.15l-.3-.18-3.12.82.83-3.04-.2-.31a8.264 8.264 0 01-1.26-4.38c0-4.54 3.7-8.24 8.24-8.24 2.2 0 4.27.86 5.82 2.42a8.183 8.183 0 012.41 5.83c.02 4.54-3.68 8.23-8.22 8.23z"/>
+                    </svg>
+                    <span>Send WhatsApp</span>
+                </button>
+                <button type="button" id="drawerSaveBtn" class="px-5 py-2 rounded-lg text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 shadow-sm transition">
+                    Save Changes
+                </button>
+            </div>
+        </div>
+    </aside>
+
+    <!-- Toast Notification Container -->
+    <div id="toastContainer" class="fixed bottom-4 right-4 z-[60] flex flex-col gap-2 pointer-events-none"></div>
+
+    <script>
+        const STORAGE_KEY = 'recruitTrackLocalERP_v1';
+        const WA_SETTINGS_KEY = 'recruitTrackWaSettings_v1';
+        const DOC_FORM_URL_KEY = 'recruitTrackDocFormUrl_v1';
+        const RESUME_FOLDER_KEY = 'recruitTrackResumeFolder_v1';
+        const DB_NAME = 'RecruitTrackResumesDB';
+        const DB_STORE = 'resumes';
+        const DB_HANDLE_STORE = 'handles';
+        const EXCEL_HANDLE_KEY = 'linkedExcelHandle';
+
+        const EXCEL_HEADERS = [
+            'Sl.No', 'Date', 'Name', 'Current Employer', 'Education Details',
+            'Position', 'Phone No', 'Remarks', 'Current Take Home', 'Expected Take Home',
+            'Interview Date', 'Interview Time', 'Notice Period', 'Resume',
+            'Customer Site', 'Shift', 'Teams Link', 'Total Experience',
+            'Current Location', 'Key Skills', 'Reason for Resignation',
+            'Workflow Stage', 'Decision'
+        ];
+
+        let candidates = [];
+        let activeFilter = 'all';
+        let activeTab = 'dashboard';
+        let activeStageFilter = 'dashboard';
+        let editingId = null;
+        let idbInstance = null;
+        let excelFileHandle = null;
+
+        const WORKFLOW_STAGES = [
+            { key: 'resume', label: '1. Resume Collection' },
+            { key: 'screening', label: '2. Screening' },
+            { key: 'interview', label: '3. Interview Scheduling' },
+            { key: 'documents', label: '4. Document Collection' },
+            { key: 'salary', label: '5. Salary Discussion' },
+            { key: 'offer', label: '6. Offer Letter Preparation' },
+            { key: 'onboarding', label: '7. Onboarding' }
+        ];
+
+        const POST_INTERVIEW_STAGES = ['documents', 'salary', 'offer', 'onboarding'];
+
+        const DOC_CHECKLIST_ITEMS = [
+            { key: 'aadhaar', label: 'Aadhaar/ID' },
+            { key: 'education', label: 'Edu Certs' },
+            { key: 'payslips', label: 'Pay Slips' },
+            { key: 'relieving', label: 'Relieving' },
+            { key: 'photo', label: 'Photo' }
+        ];
+
+        let waSettings = { company: '', hrName: 'HR Team', venue: '' };
+        let docFormUrl = 'https://forms.gle/XKa8HBGBVMJRUSJR6';
+        let resumeFolderPath = '';
+
+        function loadResumeFolderPath() {
+            try { resumeFolderPath = localStorage.getItem(RESUME_FOLDER_KEY) || ''; } catch (e) {}
+            const el = document.getElementById('resumeFolderPathInput');
+            if (el) el.value = resumeFolderPath;
+        }
+
+        function saveResumeFolderPath() {
+            const el = document.getElementById('resumeFolderPathInput');
+            let val = (el?.value || '').trim();
+            if (val && !val.endsWith('\\') && !val.endsWith('/')) {
+                val += val.includes('\\') ? '\\' : '/';
+            }
+            resumeFolderPath = val;
+            if (el) el.value = val;
+            try { localStorage.setItem(RESUME_FOLDER_KEY, resumeFolderPath); } catch (e) {}
+            showToast(resumeFolderPath ? 'Resume folder path saved for Excel links!' : 'Using relative filename links in Excel.', 'success');
+        }
+
+        function loadDocFormUrl() {
+            try { docFormUrl = localStorage.getItem(DOC_FORM_URL_KEY) || 'https://forms.gle/XKa8HBGBVMJRUSJR6'; } catch (e) {}
+            const el = document.getElementById('docGoogleFormInput');
+            if (el) el.value = docFormUrl;
+        }
+
+        function saveDocFormUrl() {
+            const el = document.getElementById('docGoogleFormInput');
+            docFormUrl = (el?.value || '').trim();
+            try { localStorage.setItem(DOC_FORM_URL_KEY, docFormUrl); } catch (e) {}
+            showToast(docFormUrl ? 'Google Form link saved!' : 'Google Form link cleared.', 'success');
+        }
+
+        function sendDocFormWhatsApp(id) {
+            const c = candidates.find(x => x.id === id);
+            if (!c) return;
+            if (!docFormUrl) {
+                showToast('Please paste and save your Google Form link at the top of the Selected tab first.', 'error');
+                document.getElementById('docGoogleFormInput')?.focus();
+                return;
+            }
+            let phone = String(c.phone || '').replace(/\D/g, '');
+            if (phone.length === 10) phone = '91' + phone;
+            if (!phone) return showToast('Candidate phone number is missing.', 'error');
+
+            const name = c.name || 'Candidate';
+            const position = c.position || 'the open position';
+            const companyLine = waSettings.company ? ` at *${waSettings.company}*` : '';
+            const message =
+                `Hello ${name},\n\n` +
+                `Congratulations! You have been *selected* for the *${position}* role${companyLine}.\n\n` +
+                `Please submit your required documents using the Google Form link below so we can proceed to the *Salary Discussion*:\n` +
+                `${docFormUrl}\n\n` +
+                `Once submitted, please reply here to confirm.\n\n` +
+                `Regards,\n${waSettings.hrName || 'HR Team'}`;
+
+            const url = `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
+            window.open(url, '_blank');
+            showToast('WhatsApp opened with Google Form link!', 'success', { url, label: 'Open WhatsApp' });
+        }
+
+        function markDocsFilledAndMoveToSalary(id) {
+            const idx = candidates.findIndex(c => c.id === id);
+            if (idx === -1) return;
+            candidates[idx].docs = candidates[idx].docs || {};
+            DOC_CHECKLIST_ITEMS.forEach(item => { candidates[idx].docs[item.key] = true; });
+            candidates[idx].workflowStage = 'salary';
+            candidates[idx].stage = 'selected';
+            candidates[idx].salaryStatus = candidates[idx].salaryStatus || 'Pending';
+            saveCandidates();
+            showToast(`${candidates[idx].name || 'Candidate'} docs marked filled! Ready for Salary Discussion.`, 'success');
+        }
+
+        function loadWaSettings() {
+            try {
+                const raw = localStorage.getItem(WA_SETTINGS_KEY);
+                if (raw) waSettings = { ...waSettings, ...JSON.parse(raw) };
+            } catch (e) {}
+            const cEl = document.getElementById('wa_company');
+            const hEl = document.getElementById('wa_hrName');
+            const vEl = document.getElementById('wa_venue');
+            if (cEl) cEl.value = waSettings.company || '';
+            if (hEl) hEl.value = waSettings.hrName || 'HR Team';
+            if (vEl) vEl.value = waSettings.venue || '';
+        }
+
+        function saveWaSettings() {
+            waSettings = {
+                company: (document.getElementById('wa_company')?.value || '').trim(),
+                hrName: (document.getElementById('wa_hrName')?.value || 'HR Team').trim(),
+                venue: (document.getElementById('wa_venue')?.value || '').trim()
+            };
+            try { localStorage.setItem(WA_SETTINGS_KEY, JSON.stringify(waSettings)); } catch (e) {}
+        }
+
+        function triggerWhatsAppInvite(candidate) {
+            let phone = String(candidate.phone || '').replace(/\D/g, '');
+            if (phone.length === 10) phone = '91' + phone;
+            if (!phone) {
+                showToast('Please enter a valid candidate phone number.', 'error');
+                return null;
+            }
+            if (!candidate.interviewDate || !candidate.interviewTime) {
+                showToast('Please enter both Interview Date and Interview Time.', 'error');
+                return null;
+            }
+            const name = candidate.name || 'Candidate';
+            const position = candidate.position || 'the open position';
+            const companyLine = waSettings.company ? ` at *${waSettings.company}*` : '';
+            const venueLine = waSettings.venue ? `\n*Venue:* ${waSettings.venue}` : '';
+            const teamsLine = candidate.teamsLink ? `\n*Teams Link:* ${candidate.teamsLink}` : '';
+            const message =
+                `Hello ${name},\n\n` +
+                `Your interview for the *${position}* role${companyLine} has been scheduled.\n` +
+                `*Date:* ${candidate.interviewDate}\n` +
+                `*Time:* ${candidate.interviewTime}${teamsLine}${venueLine}\n\n` +
+                `Please reply to confirm your availability.\n\n` +
+                `Regards,\n${waSettings.hrName || 'HR Team'}`;
+
+            const url = `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
+            window.open(url, '_blank');
+            return url;
+        }
+
+        function initIndexedDB() {
+            return new Promise((resolve) => {
+                if (!window.indexedDB) return resolve(null);
+                try {
+                    const req = indexedDB.open(DB_NAME, 2);
+                    req.onupgradeneeded = (e) => {
+                        const db = e.target.result;
+                        if (!db.objectStoreNames.contains(DB_STORE)) db.createObjectStore(DB_STORE, { keyPath: 'id' });
+                        if (!db.objectStoreNames.contains(DB_HANDLE_STORE)) db.createObjectStore(DB_HANDLE_STORE);
+                    };
+                    req.onsuccess = (e) => { idbInstance = e.target.result; resolve(idbInstance); };
+                    req.onerror = () => resolve(null);
+                } catch (err) { resolve(null); }
+            });
+        }
+
+        function saveResumeFileToDB(id, fileRecord) {
+            return new Promise((resolve) => {
+                if (!idbInstance) return resolve(false);
+                try {
+                    const tx = idbInstance.transaction(DB_STORE, 'readwrite');
+                    tx.objectStore(DB_STORE).put({ id, ...fileRecord });
+                    tx.oncomplete = () => resolve(true);
+                    tx.onerror = () => resolve(false);
+                } catch (err) { resolve(false); }
+            });
+        }
+
+        function getResumeFileFromDB(id) {
+            return new Promise((resolve) => {
+                if (!idbInstance) return resolve(null);
+                try {
+                    const tx = idbInstance.transaction(DB_STORE, 'readonly');
+                    const req = tx.objectStore(DB_STORE).get(id);
+                    req.onsuccess = () => resolve(req.result || null);
+                    req.onerror = () => resolve(null);
+                } catch (err) { resolve(null); }
+            });
+        }
+
+        function deleteResumeFileFromDB(id) {
+            return new Promise((resolve) => {
+                if (!idbInstance) return resolve(false);
+                try {
+                    const tx = idbInstance.transaction(DB_STORE, 'readwrite');
+                    tx.objectStore(DB_STORE).delete(id);
+                    tx.oncomplete = () => resolve(true);
+                    tx.onerror = () => resolve(false);
+                } catch (err) { resolve(false); }
+            });
+        }
+
+        function loadCandidates() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                candidates = raw ? JSON.parse(raw) : [];
+                if (!Array.isArray(candidates)) candidates = [];
+            } catch (e) { candidates = []; }
+        }
+
+        function saveCandidates() {
+            try { localStorage.setItem(STORAGE_KEY, JSON.stringify(candidates)); } catch (e) {}
+            updateKPIs();
+            if (activeTab === 'dashboard') renderDashboard();
+            else if (activeTab === 'selected') renderSelectedTable();
+            else renderTable();
+            if (excelFileHandle) syncToLinkedExcel(false);
+        }
+
+        function saveExcelHandleToDB(handle) {
+            return new Promise((resolve) => {
+                if (!idbInstance) return resolve(false);
+                try {
+                    const tx = idbInstance.transaction(DB_HANDLE_STORE, 'readwrite');
+                    tx.objectStore(DB_HANDLE_STORE).put(handle, EXCEL_HANDLE_KEY);
+                    tx.oncomplete = () => resolve(true);
+                    tx.onerror = () => resolve(false);
+                } catch (err) { resolve(false); }
+            });
+        }
+
+        function getExcelHandleFromDB() {
+            return new Promise((resolve) => {
+                if (!idbInstance) return resolve(null);
+                try {
+                    const tx = idbInstance.transaction(DB_HANDLE_STORE, 'readonly');
+                    const req = tx.objectStore(DB_HANDLE_STORE).get(EXCEL_HANDLE_KEY);
+                    req.onsuccess = () => resolve(req.result || null);
+                    req.onerror = () => resolve(null);
+                } catch (err) { resolve(null); }
+            });
+        }
+
+        function deleteExcelHandleFromDB() {
+            return new Promise((resolve) => {
+                if (!idbInstance) return resolve(false);
+                try {
+                    const tx = idbInstance.transaction(DB_HANDLE_STORE, 'readwrite');
+                    tx.objectStore(DB_HANDLE_STORE).delete(EXCEL_HANDLE_KEY);
+                    tx.oncomplete = () => resolve(true);
+                    tx.onerror = () => resolve(false);
+                } catch (err) { resolve(false); }
+            });
+        }
+
+        function updateSyncUI(state, text = '') {
+            const dot = document.getElementById('excelSyncDot');
+            const label = document.getElementById('excelSyncStatusText');
+            const linkBtn = document.getElementById('linkExcelBtn');
+            const createBtn = document.getElementById('createExcelBtn');
+            const reconnectBtn = document.getElementById('reconnectExcelBtn');
+            const unlinkBtn = document.getElementById('unlinkExcelBtn');
+            if (!dot || !label) return;
+
+            dot.className = 'w-2 h-2 rounded-full shrink-0';
+            if (state === 'unlinked') {
+                dot.classList.add('bg-slate-400');
+                label.textContent = text || 'Excel: Not Linked';
+                linkBtn?.classList.remove('hidden');
+                createBtn?.classList.remove('hidden');
+                reconnectBtn?.classList.add('hidden');
+                unlinkBtn?.classList.add('hidden');
+            } else if (state === 'synced') {
+                dot.classList.add('bg-emerald-500');
+                label.textContent = text || 'Excel: Synced';
+                linkBtn?.classList.add('hidden');
+                createBtn?.classList.add('hidden');
+                reconnectBtn?.classList.add('hidden');
+                unlinkBtn?.classList.remove('hidden');
+            } else if (state === 'syncing') {
+                dot.classList.add('bg-indigo-500', 'animate-pulse');
+                label.textContent = text || 'Syncing...';
+                linkBtn?.classList.add('hidden');
+                createBtn?.classList.add('hidden');
+                reconnectBtn?.classList.add('hidden');
+                unlinkBtn?.classList.remove('hidden');
+            } else if (state === 'reconnect') {
+                dot.classList.add('bg-amber-500');
+                label.textContent = text || 'Reconnect Excel';
+                linkBtn?.classList.add('hidden');
+                createBtn?.classList.add('hidden');
+                reconnectBtn?.classList.remove('hidden');
+                unlinkBtn?.classList.remove('hidden');
+            } else if (state === 'error') {
+                dot.classList.add('bg-rose-500');
+                label.textContent = text || 'Sync Error';
+                linkBtn?.classList.add('hidden');
+                createBtn?.classList.add('hidden');
+                reconnectBtn?.classList.remove('hidden');
+                unlinkBtn?.classList.remove('hidden');
+            }
+        }
+
+        async function linkExistingExcelFile() {
+            if (!window.showOpenFilePicker) return showToast('Live Excel sync requires Chrome or Edge browser.', 'error');
+            try {
+                const [handle] = await window.showOpenFilePicker({
+                    types: [{ description: 'Excel Workbook', accept: { 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['.xlsx'] } }],
+                    multiple: false
+                });
+                excelFileHandle = handle;
+                await saveExcelHandleToDB(handle);
+                await syncToLinkedExcel(true);
+            } catch (e) {
+                if (e.name !== 'AbortError') showToast('Could not link Excel file.', 'error');
+            }
+        }
+
+        async function createAndLinkNewExcelFile() {
+            if (!window.showSaveFilePicker) return showToast('Live Excel sync requires Chrome or Edge browser.', 'error');
+            try {
+                const handle = await window.showSaveFilePicker({
+                    suggestedName: `Recruitment_Tracker_${getTodayISO()}.xlsx`,
+                    types: [{ description: 'Excel Workbook', accept: { 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['.xlsx'] } }]
+                });
+                excelFileHandle = handle;
+                await saveExcelHandleToDB(handle);
+                await syncToLinkedExcel(true);
+            } catch (e) {
+                if (e.name !== 'AbortError') showToast('Could not create Excel file.', 'error');
+            }
+        }
+
+        async function unlinkExcelFile() {
+            excelFileHandle = null;
+            await deleteExcelHandleFromDB();
+            updateSyncUI('unlinked');
+            showToast('Excel file unlinked.', 'info');
+        }
+
+        async function syncToLinkedExcel(requestPerm = false) {
+            if (!excelFileHandle || !window.XLSX) return;
+            try {
+                let perm = await excelFileHandle.queryPermission({ mode: 'readwrite' });
+                if (perm !== 'granted' && requestPerm) perm = await excelFileHandle.requestPermission({ mode: 'readwrite' });
+                if (perm !== 'granted') return updateSyncUI('reconnect', `Reconnect: ${excelFileHandle.name}`);
+                updateSyncUI('syncing', 'Syncing...');
+                const buffer = buildExcelWorkbookBuffer();
+                const writable = await excelFileHandle.createWritable();
+                await writable.write(buffer);
+                await writable.close();
+                updateSyncUI('synced', `Synced: ${excelFileHandle.name}`);
+            } catch (err) {
+                updateSyncUI('error', 'Close Excel & Reconnect');
+            }
+        }
+
+        function setFilter(filter) {
+            activeFilter = filter;
+            document.querySelectorAll('.filter-btn').forEach(btn => {
+                btn.className = btn.dataset.filter === filter
+                    ? 'filter-btn px-3 py-1.5 rounded-md bg-white text-slate-900 shadow-sm transition'
+                    : 'filter-btn px-3 py-1.5 rounded-md text-slate-600 hover:text-slate-900 transition';
+            });
+            renderTable();
+        }
+
+        function openDecisionFilter(decision) {
+            switchWorkflowView('screening', 'all');
+            setFilter(decision);
+        }
+
+        function parseResumeDetails(text, filename = '') {
+            const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+            const phoneMatch = text.match(/(?:\+?91[\s-]?)?[6-9]\d{9}/);
+            const phone = phoneMatch ? phoneMatch[0].replace(/\s+/g, '') : '';
+
+            let name = '';
+            for (let i = 0; i < Math.min(5, lines.length); i++) {
+                const line = lines[i];
+                if (/resume|curriculum|vitae|cv|email|phone|mobile|@|\d{5}/i.test(line)) continue;
+                if (line.length >= 2 && line.length <= 40) { name = line; break; }
+            }
+            if (!name && filename) {
+                name = filename.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').replace(/\b(resume|cv|updated|final)\b/gi, '').trim();
+            }
+
+            const eduMatch = text.match(/\b(B\.?E\.?|B\.?Tech|M\.?E\.?|M\.?Tech|MBA|MCA|BCA|B\.?Sc|M\.?Sc|B\.?Com|DME|Diploma|ITI)\b[^\n,]{0,40}/i);
+            const noticeMatch = text.match(/(?:notice\s*period[:\s-]*)?(\b\d+\s*days\b|\bimmediate\b)/i);
+            const posMatch = text.match(/(?:position|role|designation)[:\s-]+([^\n]{2,40})/i);
+            const empMatch = text.match(/(?:current\s*employer|company|organization)[:\s-]+([^\n]{2,40})/i);
+            const curSalMatch = text.match(/(?:current\s*(?:ctc|salary|take\s*home))[:\s-]+([^\n]{2,25})/i);
+            const expSalMatch = text.match(/(?:expected\s*(?:ctc|salary|take\s*home))[:\s-]+([^\n]{2,25})/i);
+
+            return {
+                name,
+                phone,
+                education: eduMatch ? eduMatch[0].trim() : '',
+                noticePeriod: noticeMatch ? noticeMatch[1].trim() : '',
+                position: posMatch ? posMatch[1].trim() : '',
+                employer: empMatch ? empMatch[1].trim() : '',
+                currentSalary: curSalMatch ? curSalMatch[1].trim() : '',
+                expectedSalary: expSalMatch ? expSalMatch[1].trim() : ''
+            };
+        }
+
+        async function handleResumeFile(file) {
+            const statusEl = document.getElementById('parseStatus');
+            if (statusEl) {
+                statusEl.textContent = `Parsing ${file.name}...`;
+                statusEl.classList.remove('hidden');
+            }
+            let text = '';
+            try {
+                const arrayBuffer = await file.arrayBuffer();
+                try {
+                    if (file.type === 'text/plain' || file.name.toLowerCase().endsWith('.txt')) {
+                        text = new TextDecoder().decode(arrayBuffer);
+                    } else if (file.name.toLowerCase().endsWith('.pdf') && window.pdfjsLib) {
+                        if (!pdfjsLib.GlobalWorkerOptions.workerSrc) {
+                            pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+                        }
+                        const pdf = await pdfjsLib.getDocument({ data: arrayBuffer.slice(0) }).promise;
+                        for (let i = 1; i <= Math.min(pdf.numPages, 3); i++) {
+                            const page = await pdf.getPage(i);
+                            const content = await page.getTextContent();
+                            text += content.items.map(it => it.str).join(' ') + '\n';
+                        }
+                    } else if (file.name.toLowerCase().endsWith('.docx') && window.mammoth) {
+                        const res = await mammoth.extractRawText({ arrayBuffer: arrayBuffer.slice(0) });
+                        text = res.value || '';
+                    }
+                } catch (parseErr) {
+                    console.warn('Text extraction fallback:', parseErr);
+                }
+
+                const parsed = parseResumeDetails(text, file.name);
+                const newId = generateId();
+                await saveResumeFileToDB(newId, { name: file.name, type: file.type, data: arrayBuffer });
+
+                const newCandidate = {
+                    id: newId,
+                    date: getTodayISO(),
+                    name: parsed.name || '',
+                    employer: parsed.employer || '',
+                    education: parsed.education || '',
+                    position: parsed.position || '',
+                    phone: parsed.phone || '',
+                    remarks: '',
+                    currentSalary: parsed.currentSalary || '',
+                    expectedSalary: parsed.expectedSalary || '',
+                    interviewDate: '',
+                    interviewTime: '',
+                    noticePeriod: parsed.noticePeriod || '',
+                    resumeName: file.name,
+                    workflowStage: 'resume',
+                    stage: 'screening',
+                    docs: {}
+                };
+
+                candidates.push(newCandidate);
+                saveCandidates();
+                showToast(
+                    text.trim() ? `Parsed ${file.name}! Verify details on call.` : `Added ${file.name}! Fill remaining details manually.`,
+                    text.trim() ? 'success' : 'info'
+                );
+                openDrawer(newId);
+            } catch (err) {
+                console.error('Resume upload error:', err);
+                showToast('Could not read the uploaded file. Please try again.', 'error');
+            } finally {
+                if (statusEl) statusEl.classList.add('hidden');
+            }
+        }
+
+        function getTodayISO() {
+            const d = new Date();
+            const tzOffset = d.getTimezoneOffset() * 60000;
+            return new Date(d.getTime() - tzOffset).toISOString().slice(0, 10);
+        }
+
+        function generateId() {
+            return 'cand_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
+        }
+
+        function escapeHtml(str) {
+            return String(str || '')
+                .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+        }
+
+        function isCandidateMissing(c) {
+            return !c.name || !c.phone || !c.currentSalary || !c.expectedSalary || !c.noticePeriod;
+        }
+
+        function getCandidateStage(c) {
+            if (c && c.workflowStage) return c.workflowStage;
+            if (c && c.stage === 'selected') return 'documents';
+            return 'resume';
+        }
+
+        function updateKPIs() {
+            const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+            setTxt('cnt_all', candidates.filter(c => !POST_INTERVIEW_STAGES.includes(getCandidateStage(c))).length);
+            WORKFLOW_STAGES.forEach(s => {
+                setTxt('cnt_' + s.key, candidates.filter(c => getCandidateStage(c) === s.key).length);
+            });
+        }
+
+        function renderTable() {
+            const tbody = document.getElementById('candidatesTableBody');
+            const emptyState = document.getElementById('emptyState');
+            if (!tbody || !emptyState) return;
+
+            const query = (document.getElementById('searchInput')?.value || '').trim().toLowerCase();
+            const list = candidates.filter(c => {
+                const stage = getCandidateStage(c);
+                const isDecisionFilter = ['Selected', 'Hold', 'Rejected'].includes(activeFilter);
+                if (!isDecisionFilter) {
+                    if (activeStageFilter && activeStageFilter !== 'all' && !POST_INTERVIEW_STAGES.includes(activeStageFilter)) {
+                        if (stage !== activeStageFilter) return false;
+                    } else if (activeStageFilter === 'all') {
+                        if (POST_INTERVIEW_STAGES.includes(stage)) return false;
+                    }
+                }
+                if (activeFilter === 'missing' && !isCandidateMissing(c)) return false;
+                if (activeFilter === 'scheduled' && !c.interviewDate) return false;
+                if (activeFilter === 'complete' && isCandidateMissing(c)) return false;
+                if (isDecisionFilter && (c.decision || 'Pending') !== activeFilter) return false;
+                if (query) {
+                    const hay = `${c.name} ${c.phone} ${c.position} ${c.employer} ${c.education} ${c.remarks}`.toLowerCase();
+                    if (!hay.includes(query)) return false;
+                }
+                return true;
+            });
+
+            if (list.length === 0) {
+                tbody.innerHTML = '';
+                emptyState.classList.remove('hidden');
+                return;
+            }
+            emptyState.classList.add('hidden');
+
+            tbody.innerHTML = list.map((c, idx) => {
+                const cell = (val, checkMissing = false) => {
+                    const text = String(val || '').trim();
+                    if (!text && checkMissing) return `<td class="px-3 py-2.5 missing-cell">Missing</td>`;
+                    return `<td class="px-3 py-2.5 text-slate-700" title="${escapeHtml(text)}">${escapeHtml(text || '—')}</td>`;
+                };
+                return `
+                    <tr onclick="openDrawer('${c.id}')" class="cursor-pointer transition">
+                        <td class="px-3 py-2.5 text-center font-semibold text-slate-500">${idx + 1}</td>
+                        ${cell(c.date)}
+                        <td class="px-3 py-2.5 font-semibold text-slate-900">${escapeHtml(c.name || 'Unnamed')}</td>
+                        ${cell(c.employer)}
+                        ${cell(c.education)}
+                        ${cell(c.position)}
+                        ${cell(c.phone, true)}
+                        ${cell(c.remarks)}
+                        ${cell(c.currentSalary, true)}
+                        ${cell(c.expectedSalary, true)}
+                        ${cell(c.interviewDate)}
+                        ${cell(c.interviewTime)}
+                        ${cell(c.noticePeriod, true)}
+                        <td class="px-3 py-2.5 text-indigo-600 font-medium">${escapeHtml(c.resumeName || '—')}</td>
+                        <td class="px-3 py-2.5 text-center sticky right-0 bg-white border-l border-slate-200" onclick="event.stopPropagation()">
+                            <button type="button" onclick="openDrawer('${c.id}')" class="px-2.5 py-1 rounded-md text-[11px] font-semibold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition">
+                                Call / Edit
+                            </button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        function buildExcelWorkbookBuffer() {
+            const wb = XLSX.utils.book_new();
+            const screeningRows = candidates.map((c, idx) => {
+                const stObj = WORKFLOW_STAGES.find(s => s.key === getCandidateStage(c));
+                return [
+                    idx + 1, c.date || '', c.name || '', c.employer || '', c.education || '',
+                    c.position || '', c.phone || '', c.remarks || '', c.currentSalary || '',
+                    c.expectedSalary || '', c.interviewDate || '', c.interviewTime || '',
+                    c.noticePeriod || '', c.resumeName || '',
+                    c.customerSite || '', c.shift || '', c.teamsLink || '',
+                    c.experience || '', c.location || '', c.skills || '',
+                    c.resignationReason || '', stObj ? stObj.label : getCandidateStage(c),
+                    c.decision || 'Pending'
+                ];
+            });
+            const ws = XLSX.utils.aoa_to_sheet([EXCEL_HEADERS, ...screeningRows]);
+
+            // Add clickable hyperlinks to the Resume column (Column N, index 13)
+            candidates.forEach((c, idx) => {
+                const fileName = (c.resumeName || '').trim();
+                if (!fileName || fileName === 'Pasted Text') return;
+                const cellRef = XLSX.utils.encode_cell({ r: idx + 1, c: 13 });
+                if (!ws[cellRef]) return;
+                const rawBase = (resumeFolderPath || '').trim();
+                let targetPath = '';
+                if (/^https?:\/\//i.test(rawBase)) {
+                    targetPath = rawBase.replace(/\/?$/, '/') + encodeURIComponent(fileName);
+                } else {
+                    // Normalize Windows paths & file:/// URLs to valid forward-slash format for Excel
+                    const cleanBase = rawBase
+                        .replace(/^file:\/+/i, '')
+                        .replace(/\\/g, '/')
+                        .replace(/\/?$/, rawBase ? '/' : '');
+                    // Convert candidate date (YYYY-MM-DD) to DD-MM-YYYY subfolder name
+                    let dateFolder = '';
+                    if (c.date && /^\d{4}-\d{2}-\d{2}$/.test(c.date.trim())) {
+                        const [yyyy, mm, dd] = c.date.trim().split('-');
+                        dateFolder = `${dd}-${mm}-${yyyy}/`;
+                    }
+                    const fullPath = cleanBase + dateFolder + fileName;
+                    targetPath = /^[A-Za-z]:\//.test(fullPath)
+                        ? 'file:///' + fullPath.replace(/ /g, '%20')
+                        : fullPath.replace(/ /g, '%20');
+                }
+                ws[cellRef].l = {
+                    Target: targetPath,
+                    Tooltip: `Open ${fileName}`
+                };
+            });
+
+            XLSX.utils.book_append_sheet(wb, ws, 'Candidates');
+
+            const postList = candidates.filter(c => POST_INTERVIEW_STAGES.includes(getCandidateStage(c)));
+            const selHeaders = ['Sl.No', 'Name', 'Position', 'Workflow Stage', 'Phone No', 'Salary Status', 'Offered Salary', 'Joining Date', 'Docs Collected', 'Onboarding Notes'];
+            const selRows = postList.map((c, idx) => {
+                const stObj = WORKFLOW_STAGES.find(s => s.key === getCandidateStage(c));
+                const docs = c.docs || {};
+                const collected = DOC_CHECKLIST_ITEMS.filter(i => !!docs[i.key]).map(i => i.label).join(', ');
+                return [
+                    idx + 1, c.name || '', c.position || '', stObj ? stObj.label : getCandidateStage(c),
+                    c.phone || '', c.salaryStatus || 'Pending', c.offeredSalary || '',
+                    c.joiningDate || '', collected, c.onboardingNotes || ''
+                ];
+            });
+            XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([selHeaders, ...selRows]), 'Selected_Onboarding');
+            return XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+        }
+
+        function renderDashboard() {
+            const total = candidates.length;
+            const interviews = candidates.filter(c => c.interviewDate).length;
+            const postInterview = candidates.filter(c => POST_INTERVIEW_STAGES.includes(getCandidateStage(c)));
+            const conversion = total > 0 ? Math.round((postInterview.length / total) * 100) : 0;
+            const pending = candidates.filter(isCandidateMissing).length;
+
+            const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+            setTxt('dashTotal', total);
+            setTxt('dashInterviews', interviews);
+            setTxt('dashConversion', `${conversion}%`);
+            setTxt('dashSelectedCount', `${postInterview.length} selected`);
+            setTxt('dashPending', pending);
+            setTxt('dashDecisionSelected', candidates.filter(c => (c.decision || 'Pending') === 'Selected').length);
+            setTxt('dashDecisionHold', candidates.filter(c => (c.decision || 'Pending') === 'Hold').length);
+            setTxt('dashDecisionRejected', candidates.filter(c => (c.decision || 'Pending') === 'Rejected').length);
+
+            const funnelEl = document.getElementById('dashFunnelContainer');
+            if (funnelEl) {
+                const selectedDay = document.getElementById('dashFilterDate')?.value || getTodayISO();
+                const selectedMonth = document.getElementById('dashFilterMonth')?.value || selectedDay.slice(0, 7);
+                const barColors = {
+                    resume: 'bg-slate-500', screening: 'bg-amber-500', interview: 'bg-indigo-500',
+                    documents: 'bg-emerald-500', salary: 'bg-teal-500', offer: 'bg-cyan-600', onboarding: 'bg-green-600'
+                };
+                const rowsHtml = WORKFLOW_STAGES.map(s => {
+                    const stageCandidates = candidates.filter(c => getCandidateStage(c) === s.key);
+                    const count = stageCandidates.length;
+                    const dayCount = stageCandidates.filter(c => (c.date || '') === selectedDay).length;
+                    const monthCount = stageCandidates.filter(c => (c.date || '').startsWith(selectedMonth)).length;
+                    const pct = total > 0 ? Math.max((count / total) * 100, count > 0 ? 6 : 0) : 0;
+                    const targetView = POST_INTERVIEW_STAGES.includes(s.key) ? 'selected' : 'screening';
+                    return `
+                        <button type="button" onclick="switchWorkflowView('${targetView}', '${s.key}')" class="w-full text-left group p-2 rounded-xl hover:bg-slate-50 transition border border-transparent hover:border-slate-200">
+                            <div class="flex items-center justify-between text-xs mb-1.5 gap-2">
+                                <span class="font-semibold text-slate-700 group-hover:text-indigo-600 transition truncate">${s.label}</span>
+                                <div class="flex items-center gap-2 shrink-0 text-[11px]">
+                                    <span class="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 font-semibold">Day: ${dayCount}</span>
+                                    <span class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-semibold">Month: ${monthCount}</span>
+                                    <span class="font-bold text-slate-900 w-10 text-right">${count}</span>
+                                </div>
+                            </div>
+                            <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+                                <div class="h-full ${barColors[s.key] || 'bg-indigo-500'} rounded-full transition-all duration-500" style="width: ${pct}%"></div>
+                            </div>
+                        </button>
+                    `;
+                }).join('');
+
+                const totalDay = candidates.filter(c => (c.date || '') === selectedDay).length;
+                const totalMonth = candidates.filter(c => (c.date || '').startsWith(selectedMonth)).length;
+
+                funnelEl.innerHTML = rowsHtml + `
+                    <div class="mt-3 pt-3 border-t border-slate-200 grid grid-cols-2 gap-3 text-xs">
+                        <div class="p-3 rounded-xl bg-indigo-50/70 border border-indigo-200 flex items-center justify-between">
+                            <div>
+                                <p class="text-[11px] font-semibold text-indigo-800">Day-wise Total</p>
+                                <p class="text-[10px] text-indigo-600">${selectedDay}</p>
+                            </div>
+                            <span class="text-xl font-bold text-indigo-700">${totalDay}</span>
+                        </div>
+                        <div class="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200 flex items-center justify-between">
+                            <div>
+                                <p class="text-[11px] font-semibold text-emerald-800">Month-wise Total</p>
+                                <p class="text-[10px] text-emerald-600">${selectedMonth}</p>
+                            </div>
+                            <span class="text-xl font-bold text-emerald-700">${totalMonth}</span>
+                        </div>
+                    </div>
+                `;
+            }
+
+            const upEl = document.getElementById('dashUpcomingList');
+            if (upEl) {
+                const scheduled = candidates
+                    .filter(c => c.interviewDate)
+                    .sort((a, b) => (a.interviewDate + (a.interviewTime || '')).localeCompare(b.interviewDate + (b.interviewTime || '')))
+                    .slice(0, 5);
+                upEl.innerHTML = scheduled.length === 0
+                    ? `<div class="h-full flex items-center justify-center text-xs text-slate-400 py-8">No interviews scheduled yet.</div>`
+                    : scheduled.map(c => `
+                        <button type="button" onclick="openDrawer('${c.id}')" class="w-full text-left p-2.5 rounded-xl border border-slate-200 hover:border-indigo-300 hover:bg-indigo-50/40 transition flex items-center justify-between gap-2">
+                            <div class="min-w-0">
+                                <p class="text-xs font-bold text-slate-900 truncate">${escapeHtml(c.name || 'Unnamed')}</p>
+                                <p class="text-[11px] text-slate-500 truncate">${escapeHtml(c.position || '—')}</p>
+                            </div>
+                            <div class="text-right shrink-0">
+                                <p class="text-[11px] font-semibold text-indigo-700">${escapeHtml(c.interviewDate)}</p>
+                                <p class="text-[10px] text-slate-500">${escapeHtml(c.interviewTime || 'Time TBD')}</p>
+                            </div>
+                        </button>
+                    `).join('');
+            }
+        }
+
+        function switchWorkflowView(tab, stageFilter) {
+            activeTab = tab;
+            activeStageFilter = stageFilter || (tab === 'dashboard' ? 'dashboard' : (tab === 'selected' ? 'documents' : 'all'));
+            document.getElementById('dashboardTabView')?.classList.toggle('hidden', tab !== 'dashboard');
+            document.getElementById('screeningTabView')?.classList.toggle('hidden', tab !== 'screening');
+            document.getElementById('selectedTabView')?.classList.toggle('hidden', tab !== 'selected');
+
+            const tabMap = {
+                dashboard: 'tabDashboard', all: 'tabStageAll', resume: 'tabStage1',
+                screening: 'tabStage2', interview: 'tabStage3', documents: 'tabStage4',
+                salary: 'tabStage5', offer: 'tabStage6', onboarding: 'tabStage7'
+            };
+            document.querySelectorAll('.wf-tab').forEach(btn => {
+                btn.className = 'wf-tab px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-600 border border-slate-200 hover:bg-slate-50 transition flex items-center gap-1.5';
+            });
+            const activeBtn = document.getElementById(tabMap[activeStageFilter] || 'tabDashboard');
+            if (activeBtn) {
+                activeBtn.className = 'wf-tab px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 text-white shadow-sm transition flex items-center gap-1.5';
+            }
+            if (tab === 'dashboard') renderDashboard();
+            else if (tab === 'selected') renderSelectedTable();
+            else renderTable();
+        }
+
+        function moveCandidateToSelectedFromDrawer() {
+            setCandidateDecision('Selected');
+        }
+
+        function setCandidateDecision(decision) {
+            const decEl = document.getElementById('f_decision');
+            if (decEl) decEl.value = decision;
+            let nextStageLabel = '';
+            if (decision === 'Selected') {
+                const stageEl = document.getElementById('f_workflowStage');
+                const current = stageEl ? stageEl.value : 'resume';
+                const currentIdx = WORKFLOW_STAGES.findIndex(s => s.key === current);
+                if (stageEl && currentIdx !== -1 && currentIdx < WORKFLOW_STAGES.length - 1) {
+                    const nextStage = WORKFLOW_STAGES[currentIdx + 1];
+                    stageEl.value = nextStage.key;
+                    nextStageLabel = nextStage.label;
+                }
+            }
+            applyQuickRemark(decision);
+            const msg = (decision === 'Selected' && nextStageLabel)
+                ? `Selected! Moved to ${nextStageLabel}. Click Save Changes to update.`
+                : `Marked as ${decision}! Click Save Changes to update.`;
+            showToast(msg, decision === 'Rejected' ? 'error' : (decision === 'Hold' ? 'info' : 'success'));
+        }
+
+        function toggleCandidateDoc(id, docKey, checked) {
+            const idx = candidates.findIndex(c => c.id === id);
+            if (idx === -1) return;
+            candidates[idx].docs = candidates[idx].docs || {};
+            candidates[idx].docs[docKey] = checked;
+            saveCandidates();
+        }
+
+        function updateSelectedField(id, field, value) {
+            const idx = candidates.findIndex(c => c.id === id);
+            if (idx === -1) return;
+            candidates[idx][field] = value;
+            if (field === 'workflowStage') {
+                candidates[idx].stage = POST_INTERVIEW_STAGES.includes(value) ? 'selected' : 'screening';
+            }
+            saveCandidates();
+        }
+
+        function moveBackToScreening(id) {
+            const idx = candidates.findIndex(c => c.id === id);
+            if (idx === -1) return;
+            candidates[idx].stage = 'screening';
+            candidates[idx].workflowStage = 'interview';
+            saveCandidates();
+            showToast('Candidate moved back to 3. Interview Scheduling.', 'info');
+        }
+
+        function renderSelectedTable() {
+            const tbody = document.getElementById('selectedTableBody');
+            const emptyState = document.getElementById('selectedEmptyState');
+            if (!tbody || !emptyState) return;
+
+            const allPost = candidates.filter(c => POST_INTERVIEW_STAGES.includes(getCandidateStage(c)));
+            const selectedList = POST_INTERVIEW_STAGES.includes(activeStageFilter)
+                ? allPost.filter(c => getCandidateStage(c) === activeStageFilter)
+                : allPost;
+
+            let docsPending = 0, salaryPending = 0, agreed = 0;
+            allPost.forEach(c => {
+                const d = c.docs || {};
+                if (!DOC_CHECKLIST_ITEMS.every(item => !!d[item.key])) docsPending++;
+                if ((c.salaryStatus || 'Pending') === 'Agreed') agreed++;
+                else salaryPending++;
+            });
+
+            document.getElementById('selKpiTotal').textContent = allPost.length;
+            document.getElementById('selKpiDocsPending').textContent = docsPending;
+            document.getElementById('selKpiSalaryPending').textContent = salaryPending;
+            document.getElementById('selKpiAgreed').textContent = agreed;
+
+            if (selectedList.length === 0) {
+                tbody.innerHTML = '';
+                emptyState.classList.remove('hidden');
+                return;
+            }
+            emptyState.classList.add('hidden');
+
+            tbody.innerHTML = selectedList.map((c, idx) => {
+                const docs = c.docs || {};
+                const currentStage = getCandidateStage(c);
+                const stageSelectHtml = `
+                    <select onchange="updateSelectedField('${c.id}', 'workflowStage', this.value)" class="rounded-lg border border-emerald-300 bg-emerald-50/50 px-2 py-1.5 text-[11px] font-semibold text-emerald-900 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                        ${WORKFLOW_STAGES.slice(3).map(s => `<option value="${s.key}" ${currentStage === s.key ? 'selected' : ''}>${s.label}</option>`).join('')}
+                    </select>`;
+                const checklistHtml = DOC_CHECKLIST_ITEMS.map(item => `
+                    <label class="inline-flex items-center gap-1 mr-2 mb-1 cursor-pointer text-[11px] font-medium ${docs[item.key] ? 'text-emerald-700' : 'text-slate-600'}">
+                        <input type="checkbox" ${docs[item.key] ? 'checked' : ''} onchange="toggleCandidateDoc('${c.id}', '${item.key}', this.checked)" class="w-3.5 h-3.5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500">
+                        <span>${item.label}</span>
+                    </label>`).join('');
+                const salStatus = c.salaryStatus || 'Pending';
+                return `
+                    <tr class="hover:bg-emerald-50/30 transition">
+                        <td class="px-3 py-3 text-center font-semibold text-slate-500">${idx + 1}</td>
+                        <td class="px-3 py-3">
+                            <div class="font-semibold text-slate-900">${escapeHtml(c.name || 'Unnamed')}</div>
+                            <div class="text-[11px] text-slate-500">${escapeHtml(c.position || '—')}</div>
+                        </td>
+                        <td class="px-3 py-3">${stageSelectHtml}</td>
+                        <td class="px-3 py-3 text-slate-700">${escapeHtml(c.phone || '—')}</td>
+                        <td class="px-3 py-3 whitespace-normal min-w-[260px]">
+                            <div class="flex flex-wrap">${checklistHtml}</div>
+                            <div class="mt-1.5 flex flex-wrap gap-1.5">
+                                <button type="button" onclick="sendDocFormWhatsApp('${c.id}')" class="px-2 py-1 rounded text-[10px] font-semibold bg-emerald-600 text-white hover:bg-emerald-700 transition">Send Form Link</button>
+                                ${currentStage === 'documents' ? `<button type="button" onclick="markDocsFilledAndMoveToSalary('${c.id}')" class="px-2 py-1 rounded text-[10px] font-semibold bg-indigo-600 text-white hover:bg-indigo-700 transition">✓ Docs Filled → Salary</button>` : ''}
+                            </div>
+                        </td>
+                        <td class="px-3 py-3">
+                            <select onchange="updateSelectedField('${c.id}', 'salaryStatus', this.value)" class="rounded-lg border border-slate-300 px-2 py-1.5 text-xs font-medium bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                                <option value="Pending" ${salStatus === 'Pending' ? 'selected' : ''}>Pending</option>
+                                <option value="Negotiating" ${salStatus === 'Negotiating' ? 'selected' : ''}>Negotiating</option>
+                                <option value="Agreed" ${salStatus === 'Agreed' ? 'selected' : ''}>Agreed</option>
+                            </select>
+                        </td>
+                        <td class="px-3 py-3"><input type="text" value="${escapeHtml(c.offeredSalary || '')}" placeholder="e.g., 30,000" onchange="updateSelectedField('${c.id}', 'offeredSalary', this.value)" class="w-28 rounded-lg border border-slate-300 px-2 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500"></td>
+                        <td class="px-3 py-3"><input type="date" value="${escapeHtml(c.joiningDate || '')}" onchange="updateSelectedField('${c.id}', 'joiningDate', this.value)" class="rounded-lg border border-slate-300 px-2 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500"></td>
+                        <td class="px-3 py-3"><input type="text" value="${escapeHtml(c.onboardingNotes || '')}" placeholder="Docs/Offer notes..." onchange="updateSelectedField('${c.id}', 'onboardingNotes', this.value)" class="w-40 rounded-lg border border-slate-300 px-2 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500"></td>
+                        <td class="px-3 py-3 text-center"><button type="button" onclick="moveBackToScreening('${c.id}')" class="px-2.5 py-1 rounded-md text-[11px] font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 transition">← Interview</button></td>
+                    </tr>`;
+            }).join('');
+        }
+
+        function highlightMissingInputs() {
+            const keys = ['f_name', 'f_phone', 'f_currentSalary', 'f_expectedSalary', 'f_notice', 'f_interviewDate'];
+            const labels = {
+                f_name: 'Name', f_phone: 'Phone No', f_currentSalary: 'Current Take Home',
+                f_expectedSalary: 'Expected Take Home', f_notice: 'Notice Period', f_interviewDate: 'Interview Date'
+            };
+            const missingLabels = [];
+            keys.forEach(id => {
+                const el = document.getElementById(id);
+                if (!el.value.trim()) { el.classList.add('field-missing-input'); missingLabels.push(labels[id]); }
+                else el.classList.remove('field-missing-input');
+            });
+            const banner = document.getElementById('drawerMissingBanner');
+            if (missingLabels.length > 0) {
+                document.getElementById('drawerMissingList').textContent = missingLabels.join(', ');
+                banner.classList.remove('hidden');
+            } else banner.classList.add('hidden');
+
+            const phoneVal = document.getElementById('f_phone').value.trim();
+            const callLink = document.getElementById('callNowLink');
+            if (phoneVal) { callLink.href = `tel:${phoneVal}`; callLink.classList.remove('opacity-40', 'pointer-events-none'); }
+            else { callLink.href = '#'; callLink.classList.add('opacity-40', 'pointer-events-none'); }
+        }
+
+        function openDrawer(id) {
+            const idx = candidates.findIndex(c => c.id === id);
+            if (idx === -1) return;
+            const c = candidates[idx];
+            editingId = id;
+
+            document.getElementById('drawerSlNo').textContent = `Sl.No #${idx + 1}`;
+            document.getElementById('drawerTitle').textContent = c.name || 'Verify Candidate Details';
+            document.getElementById('f_date').value = c.date || getTodayISO();
+            document.getElementById('f_phone').value = c.phone || '';
+            document.getElementById('f_name').value = c.name || '';
+            document.getElementById('f_position').value = c.position || '';
+            document.getElementById('f_employer').value = c.employer || '';
+            document.getElementById('f_customerSite').value = c.customerSite || '';
+            document.getElementById('f_education').value = c.education || '';
+            document.getElementById('f_currentSalary').value = c.currentSalary || '';
+            document.getElementById('f_expectedSalary').value = c.expectedSalary || '';
+            document.getElementById('f_notice').value = c.noticePeriod || '';
+            document.getElementById('f_interviewDate').value = c.interviewDate || '';
+            document.getElementById('f_interviewTime').value = c.interviewTime || '';
+            document.getElementById('f_shift').value = c.shift || '';
+            document.getElementById('f_teamsLink').value = c.teamsLink || '';
+            document.getElementById('f_remarks').value = c.remarks || '';
+            document.getElementById('f_experience').value = c.experience || '';
+            document.getElementById('f_location').value = c.location || '';
+            document.getElementById('f_skills').value = c.skills || '';
+            document.getElementById('f_resignationReason').value = c.resignationReason || '';
+            document.getElementById('f_workflowStage').value = getCandidateStage(c);
+            const decEl = document.getElementById('f_decision');
+            if (decEl) decEl.value = c.decision || 'Pending';
+
+            const resumeCard = document.getElementById('drawerResumeCard');
+            if (c.resumeName) {
+                document.getElementById('drawerResumeName').textContent = c.resumeName;
+                document.getElementById('drawerDownloadResumeBtn').onclick = () => downloadResume(c.id);
+                resumeCard.classList.remove('hidden');
+            } else resumeCard.classList.add('hidden');
+
+            highlightMissingInputs();
+            const backdrop = document.getElementById('drawerBackdrop');
+            const drawer = document.getElementById('candidateDrawer');
+            backdrop.classList.remove('hidden');
+            requestAnimationFrame(() => {
+                backdrop.classList.remove('opacity-0');
+                drawer.classList.remove('translate-x-full');
+            });
+        }
+
+        function closeDrawer() {
+            const backdrop = document.getElementById('drawerBackdrop');
+            const drawer = document.getElementById('candidateDrawer');
+            backdrop.classList.add('opacity-0');
+            drawer.classList.add('translate-x-full');
+            setTimeout(() => { backdrop.classList.add('hidden'); editingId = null; }, 250);
+        }
+
+        function applyQuickRemark(text) {
+            const el = document.getElementById('f_remarks');
+            const existing = el.value.trim();
+            if (!existing) el.value = text;
+            else if (!existing.includes(text)) el.value = `${existing} | ${text}`;
+            el.focus();
+        }
+
+        async function downloadResume(id) {
+            const fileRecord = await getResumeFileFromDB(id);
+            if (!fileRecord) return showToast('Resume file not found in local storage.', 'error');
+            const blob = new Blob([fileRecord.data], { type: fileRecord.type });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url; a.download = fileRecord.name || 'resume'; a.target = '_blank';
+            document.body.appendChild(a); a.click(); a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 10000);
+        }
+
+        function exportToExcel() {
+            if (candidates.length === 0) return showToast('No candidates to export.', 'error');
+            const filenameBase = `Recruitment_Tracker_${getTodayISO()}`;
+            if (window.XLSX) {
+                const buffer = buildExcelWorkbookBuffer();
+                const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a'); a.href = url; a.download = `${filenameBase}.xlsx`; a.click();
+                URL.revokeObjectURL(url);
+                showToast('Exported Excel (.xlsx) with Screening & Selected sheets!', 'success');
+            } else {
+                const rows = candidates.map((c, idx) => [
+                    idx + 1, c.date || '', c.name || '', c.employer || '', c.education || '',
+                    c.position || '', c.phone || '', c.remarks || '', c.currentSalary || '',
+                    c.expectedSalary || '', c.interviewDate || '', c.interviewTime || '',
+                    c.noticePeriod || '', c.resumeName || ''
+                ]);
+                const csvLines = [EXCEL_HEADERS, ...rows].map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(','));
+                const blob = new Blob([csvLines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a'); a.href = url; a.download = `${filenameBase}.csv`; a.click();
+                URL.revokeObjectURL(url);
+                showToast('Offline mode: Exported CSV successfully!', 'success');
+            }
+        }
+
+        function handleExcelImport(file) {
+            if (!file || !window.XLSX) return showToast('Excel import requires SheetJS CDN to be loaded.', 'error');
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    const data = new Uint8Array(e.target.result);
+                    const wb = XLSX.read(data, { type: 'array' });
+                    const json = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '' });
+                    let added = 0;
+                    json.forEach(row => {
+                        const get = (keys) => {
+                            for (const k of keys) {
+                                if (row[k] !== undefined && String(row[k]).trim() !== '') return String(row[k]).trim();
+                            }
+                            return '';
+                        };
+                        const name = get(['Name', 'Candidate Name']);
+                        const phone = get(['Phone No', 'Phone', 'Mobile']);
+                        if (!name && !phone) return;
+                        candidates.push({
+                            id: generateId(), date: get(['Date']) || getTodayISO(), name,
+                            employer: get(['Current Employer', 'Employer', 'Company']),
+                            education: get(['Education Details', 'Education']),
+                            position: get(['Position', 'Role']), phone,
+                            remarks: get(['Remarks', 'Notes']),
+                            currentSalary: get(['Current Take Home', 'Current CTC', 'Current Salary']),
+                            expectedSalary: get(['Expected Take Home', 'Expected CTC', 'Expected Salary']),
+                            interviewDate: get(['Interview Date']), interviewTime: get(['Interview Time']),
+                            noticePeriod: get(['Notice Period']), resumeName: get(['Resume']),
+                            customerSite: get(['Customer Site']),
+                            shift: get(['Shift']),
+                            teamsLink: get(['Teams Link']),
+                            experience: get(['Total Experience', 'Experience']),
+                            location: get(['Current Location', 'Location']),
+                            skills: get(['Key Skills', 'Skills']),
+                            resignationReason: get(['Reason for Resignation']),
+                            workflowStage: (() => {
+                                const raw = get(['Workflow Stage']).toLowerCase();
+                                const found = WORKFLOW_STAGES.find(s => s.key === raw || s.label.toLowerCase() === raw);
+                                return found ? found.key : 'resume';
+                            })(),
+                            decision: get(['Decision']) || 'Pending'
+                        });
+                        added++;
+                    });
+                    saveCandidates();
+                    showToast(`Imported ${added} candidate(s) successfully!`, 'success');
+                } catch (err) { showToast('Failed to read Excel file.', 'error'); }
+            };
+            reader.readAsArrayBuffer(file);
+        }
+
+        function showToast(message, type = 'info', actionLink = null) {
+            const container = document.getElementById('toastContainer');
+            const colors = { success: 'bg-emerald-600 text-white', error: 'bg-rose-600 text-white', info: 'bg-slate-800 text-white' };
+            const el = document.createElement('div');
+            el.className = `px-4 py-2.5 rounded-xl text-xs font-semibold shadow-lg pointer-events-auto transition-all duration-300 flex flex-col gap-1 max-w-xs ${colors[type] || colors.info}`;
+            const msgSpan = document.createElement('span');
+            msgSpan.textContent = message;
+            el.appendChild(msgSpan);
+            if (actionLink && actionLink.url) {
+                const a = document.createElement('a');
+                a.href = actionLink.url; a.target = '_blank'; a.rel = 'noopener noreferrer';
+                a.textContent = actionLink.label || 'Open Link';
+                a.className = 'underline text-white/95 hover:text-white font-bold';
+                el.appendChild(a);
+            }
+            container.appendChild(el);
+            setTimeout(() => {
+                el.style.opacity = '0'; el.style.transform = 'translateY(8px)';
+                setTimeout(() => el.remove(), 300);
+            }, actionLink ? 6000 : 3000);
+        }
+
+        window.addEventListener('DOMContentLoaded', async () => {
+            await initIndexedDB();
+            loadCandidates();
+            loadWaSettings();
+            loadDocFormUrl();
+            loadResumeFolderPath();
+            updateKPIs();
+            renderDashboard();
+            renderTable();
+            renderSelectedTable();
+
+            document.getElementById('saveDocFormUrlBtn')?.addEventListener('click', saveDocFormUrl);
+            document.getElementById('saveResumeFolderBtn')?.addEventListener('click', saveResumeFolderPath);
+
+            excelFileHandle = await getExcelHandleFromDB();
+            if (excelFileHandle) {
+                try {
+                    const perm = await excelFileHandle.queryPermission({ mode: 'readwrite' });
+                    updateSyncUI(perm === 'granted' ? 'synced' : 'reconnect', perm === 'granted' ? `Ready: ${excelFileHandle.name}` : `Reconnect: ${excelFileHandle.name}`);
+                } catch (e) { updateSyncUI('reconnect', `Reconnect: ${excelFileHandle.name}`); }
+            } else updateSyncUI('unlinked');
+
+            document.getElementById('linkExcelBtn').addEventListener('click', linkExistingExcelFile);
+            document.getElementById('createExcelBtn').addEventListener('click', createAndLinkNewExcelFile);
+            document.getElementById('reconnectExcelBtn').addEventListener('click', async () => await syncToLinkedExcel(true));
+            document.getElementById('unlinkExcelBtn').addEventListener('click', unlinkExcelFile);
+
+            const dropZone = document.getElementById('dropZone');
+            const fileInput = document.getElementById('resumeFileInput');
+            dropZone.addEventListener('click', () => fileInput.click());
+            fileInput.addEventListener('change', (e) => { if (e.target.files[0]) handleResumeFile(e.target.files[0]); e.target.value = ''; });
+            dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.classList.add('border-indigo-500', 'bg-indigo-50/50'); });
+            dropZone.addEventListener('dragleave', () => dropZone.classList.remove('border-indigo-500', 'bg-indigo-50/50'));
+            dropZone.addEventListener('drop', (e) => {
+                e.preventDefault(); dropZone.classList.remove('border-indigo-500', 'bg-indigo-50/50');
+                if (e.dataTransfer.files[0]) handleResumeFile(e.dataTransfer.files[0]);
+            });
+
+            document.getElementById('togglePasteBoxBtn').addEventListener('click', () => document.getElementById('pasteTextPanel').classList.toggle('hidden'));
+            document.getElementById('cancelPasteBtn').addEventListener('click', () => document.getElementById('pasteTextPanel').classList.add('hidden'));
+            document.getElementById('extractPasteBtn').addEventListener('click', () => {
+                const text = document.getElementById('pasteResumeTextarea').value.trim();
+                if (!text) return showToast('Please paste resume text first.', 'error');
+                const parsed = parseResumeDetails(text, '');
+                const newCandidate = {
+                    id: generateId(), date: getTodayISO(), name: parsed.name || '', employer: parsed.employer || '',
+                    education: parsed.education || '', position: parsed.position || '', phone: parsed.phone || '',
+                    remarks: '', currentSalary: parsed.currentSalary || '', expectedSalary: parsed.expectedSalary || '',
+                    interviewDate: '', interviewTime: '', noticePeriod: parsed.noticePeriod || '', resumeName: 'Pasted Text'
+                };
+                candidates.push(newCandidate); saveCandidates();
+                document.getElementById('pasteResumeTextarea').value = '';
+                document.getElementById('pasteTextPanel').classList.add('hidden');
+                showToast('Extracted details from pasted text!', 'success');
+                openDrawer(newCandidate.id);
+            });
+
+            document.getElementById('addManualBtn').addEventListener('click', () => {
+                const newCandidate = {
+                    id: generateId(), date: getTodayISO(), name: '', employer: '', education: '', position: '',
+                    phone: '', remarks: '', currentSalary: '', expectedSalary: '', interviewDate: '', interviewTime: '',
+                    noticePeriod: '', resumeName: ''
+                };
+                candidates.push(newCandidate); saveCandidates(); openDrawer(newCandidate.id);
+            });
+
+            document.getElementById('searchInput')?.addEventListener('input', renderTable);
+            document.querySelectorAll('.filter-btn').forEach(btn => btn.addEventListener('click', () => setFilter(btn.dataset.filter)));
+
+            ['f_name', 'f_phone', 'f_currentSalary', 'f_expectedSalary', 'f_notice', 'f_interviewDate'].forEach(id => {
+                document.getElementById(id).addEventListener('input', highlightMissingInputs);
+            });
+
+            document.getElementById('toggleWaSettingsBtn').addEventListener('click', () => document.getElementById('waSettingsPanel').classList.toggle('hidden'));
+            ['wa_company', 'wa_hrName', 'wa_venue'].forEach(id => document.getElementById(id).addEventListener('input', saveWaSettings));
+
+            document.getElementById('drawerWhatsAppBtn').addEventListener('click', () => {
+                saveWaSettings();
+                const tempCandidate = {
+                    name: document.getElementById('f_name').value.trim(),
+                    phone: document.getElementById('f_phone').value.trim(),
+                    position: document.getElementById('f_position').value.trim(),
+                    interviewDate: document.getElementById('f_interviewDate').value,
+                    interviewTime: document.getElementById('f_interviewTime').value,
+                    teamsLink: document.getElementById('f_teamsLink').value.trim()
+                };
+                const url = triggerWhatsAppInvite(tempCandidate);
+                if (url) showToast('WhatsApp opened! Allow pop-ups if blocked.', 'success', { url, label: 'Click here to open WhatsApp' });
+            });
+
+            document.getElementById('drawerSaveBtn').addEventListener('click', () => {
+                const idx = candidates.findIndex(c => c.id === editingId);
+                if (idx === -1) return;
+                saveWaSettings();
+                const prev = candidates[idx];
+                const newStage = document.getElementById('f_workflowStage').value;
+                const isPostInterview = POST_INTERVIEW_STAGES.includes(newStage);
+
+                const updated = {
+                    ...prev,
+                    date: document.getElementById('f_date').value,
+                    phone: document.getElementById('f_phone').value.trim(),
+                    name: document.getElementById('f_name').value.trim(),
+                    position: document.getElementById('f_position').value.trim(),
+                    employer: document.getElementById('f_employer').value.trim(),
+                    customerSite: document.getElementById('f_customerSite').value.trim(),
+                    education: document.getElementById('f_education').value.trim(),
+                    currentSalary: document.getElementById('f_currentSalary').value.trim(),
+                    expectedSalary: document.getElementById('f_expectedSalary').value.trim(),
+                    noticePeriod: document.getElementById('f_notice').value.trim(),
+                    interviewDate: document.getElementById('f_interviewDate').value,
+                    interviewTime: document.getElementById('f_interviewTime').value,
+                    shift: document.getElementById('f_shift').value,
+                    teamsLink: document.getElementById('f_teamsLink').value.trim(),
+                    remarks: document.getElementById('f_remarks').value.trim(),
+                    experience: document.getElementById('f_experience').value.trim(),
+                    location: document.getElementById('f_location').value.trim(),
+                    skills: document.getElementById('f_skills').value.trim(),
+                    resignationReason: document.getElementById('f_resignationReason').value.trim(),
+                    workflowStage: newStage,
+                    decision: document.getElementById('f_decision')?.value || 'Pending',
+                    stage: isPostInterview ? 'selected' : 'screening',
+                    docs: prev.docs || {}
+                };
+
+                const movedToPost = !POST_INTERVIEW_STAGES.includes(getCandidateStage(prev)) && isPostInterview;
+                const autoOpen = document.getElementById('f_autoWhatsApp').checked;
+                const hasSchedule = updated.interviewDate && updated.interviewTime;
+                const scheduleChanged = updated.interviewDate !== prev.interviewDate || updated.interviewTime !== prev.interviewTime;
+
+                candidates[idx] = updated;
+                saveCandidates();
+                closeDrawer();
+
+                if (movedToPost) {
+                    switchWorkflowView('selected', newStage);
+                    if (newStage === 'documents' && docFormUrl) {
+                        sendDocFormWhatsApp(updated.id);
+                    }
+                    showToast(`${updated.name || 'Candidate'} moved to ${WORKFLOW_STAGES.find(s => s.key === newStage)?.label || newStage}!`, 'success');
+                    return;
+                }
+                if (autoOpen && hasSchedule && scheduleChanged) {
+                    const url = triggerWhatsAppInvite(updated);
+                    if (url) return showToast('Saved! Opening WhatsApp (allow pop-ups if blocked).', 'success', { url, label: 'Open WhatsApp Invite' });
+                }
+                showToast('Candidate details saved!', 'success');
+            });
+
+            document.getElementById('drawerDeleteBtn').addEventListener('click', () => {
+                if (!editingId) return;
+                const delId = editingId;
+                candidates = candidates.filter(c => c.id !== delId);
+                deleteResumeFileFromDB(delId);
+                saveCandidates(); closeDrawer();
+                showToast('Candidate removed.', 'info');
+            });
+
+            const dashDateEl = document.getElementById('dashFilterDate');
+            const dashMonthEl = document.getElementById('dashFilterMonth');
+            if (dashDateEl) { dashDateEl.value = getTodayISO(); dashDateEl.addEventListener('change', renderDashboard); }
+            if (dashMonthEl) { dashMonthEl.value = getTodayISO().slice(0, 7); dashMonthEl.addEventListener('change', renderDashboard); }
+
+            document.getElementById('exportExcelBtn').addEventListener('click', exportToExcel);
+            document.getElementById('importExcelInput').addEventListener('change', (e) => { if (e.target.files[0]) handleExcelImport(e.target.files[0]); e.target.value = ''; });
+            document.getElementById('clearAllBtn').addEventListener('click', () => {
+                if (candidates.length === 0) return;
+                candidates = []; saveCandidates(); showToast('All tracker rows cleared.', 'info');
+            });
+        });
+    </script>
+</body>
+</html>
