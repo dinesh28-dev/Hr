@@ -1059,6 +1059,7 @@
         let activeSalaryCandidateId = null;
         let lastSalaryMode = 'gross';
         let inactivityTimer = null;
+        let lastPushAt = 0;
 
         function getTodayISO() {
             const d = new Date();
@@ -1424,9 +1425,37 @@
                 showToast('Could not pull from Google Sheet.', 'error');
             }
         }
+        async function autoPullFromSheet(startup) {
+            const url = (localStorage.getItem(GSHEET_URL_KEY) || '').trim();
+            if (!url) return;
+            // Do not pull right after a push (the sheet may not have the new data yet)
+            if (!startup && Date.now() - lastPushAt < 20000) return;
+            // Do not replace the list while the candidate drawer is open
+            if (!startup && !document.getElementById('candidateDrawer').classList.contains('translate-x-full')) return;
+            try {
+                const res = await fetch(url);
+                const data = await res.json();
+                if (!Array.isArray(data)) return;
+                // Keep local data if the sheet is empty, so a blank sheet never wipes candidates
+                if (data.length === 0 && candidates.length > 0) return;
+                const incoming = data.map(normalizeCandidate);
+                if (JSON.stringify(incoming) === JSON.stringify(candidates)) return;
+                candidates = incoming;
+                try { localStorage.setItem(STORAGE_KEY, JSON.stringify(candidates)); } catch (e) {}
+                updateKPIs();
+                if (activeTab === 'dashboard') renderDashboard();
+                else if (activeTab === 'selected') renderSelectedTable();
+                else renderTable();
+                if (!startup) showToast('Updated from Google Sheet', 'info');
+            } catch (err) {
+                // Offline or sheet unavailable: keep using local data
+            }
+        }
+
         async function pushToGoogleSheet(notify = false) {
             const url = (localStorage.getItem(GSHEET_URL_KEY) || '').trim();
             if (!url) return;
+            lastPushAt = Date.now();
             const st = document.getElementById('gsheetStatusText');
             try {
                 await fetch(url, {
@@ -2051,12 +2080,15 @@
 
             await initIndexedDB();
             loadCandidates();
+            await autoPullFromSheet(true);
             resumeFolderPath = localStorage.getItem(RESUME_FOLDER_KEY) || '';
             docFormUrl = localStorage.getItem(DOC_FORM_URL_KEY) || docFormUrl;
             document.getElementById('resumeFolderPathInput').value = resumeFolderPath;
             document.getElementById('docGoogleFormInput').value = docFormUrl;
             updateKPIs(); renderDashboard(); renderTable(); renderSelectedTable();
 
+            setInterval(() => autoPullFromSheet(false), 30000);
+            document.addEventListener('visibilitychange', () => { if (!document.hidden) autoPullFromSheet(false); });
             excelFileHandle = await getExcelHandleFromDB();
             if (excelFileHandle) updateSyncUI('reconnect', `Reconnect: ${excelFileHandle.name}`);
 
