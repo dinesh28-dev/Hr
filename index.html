@@ -62,6 +62,7 @@
             box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.25) !important;
             border-color: #d97706 !important;
         }
+        /* Subtle bottom-right watermark */
         .erp-watermark {
             position: fixed;
             bottom: 18px;
@@ -75,6 +76,7 @@
             color: rgba(15, 23, 42, 0.28);
             text-transform: uppercase;
         }
+        /* Exact Excel-Matching A4 Print Template */
         #robotechPrintSheet { display: none; }
         @media print {
             @page { size: A4 portrait; margin: 0; }
@@ -138,7 +140,7 @@
 </head>
 <body class="min-h-screen flex flex-col">
 
-    <!-- Login Gate -->
+    <!-- Login Gate (Restored RecruitTrack ERP Design with 5-Min Galaxy & Automobile Animations) -->
     <div id="loginGate" class="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950 overflow-hidden">
         <canvas id="loginBgCanvas" class="absolute inset-0 w-full h-full"></canvas>
         <div class="relative z-10 w-full max-w-md mx-4 rounded-2xl border border-slate-700/70 bg-slate-900/75 backdrop-blur-xl shadow-2xl p-8">
@@ -186,7 +188,7 @@
             </div>
 
             <div class="flex items-center gap-2 flex-wrap justify-end">
-                <!-- Live Excel Auto-Sync Controls -->
+                <!-- Always-Visible Live Excel Auto-Sync Controls -->
                 <div id="excelSyncGroup" class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50">
                     <span id="excelSyncDot" class="w-2 h-2 rounded-full bg-slate-400 shrink-0"></span>
                     <span id="excelSyncStatusText" class="text-[11px] font-medium text-slate-600 max-w-[150px] truncate">Excel: Not Linked</span>
@@ -199,6 +201,11 @@
                 <!-- Google Sheet Cloud Sync Button -->
                 <button type="button" id="openGsheetSyncBtn" onclick="openGsheetModal()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs sm:text-sm font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 transition shadow-sm" title="Sync with Google Sheet">
                     <span>☁ Cloud Sheet</span>
+                </button>
+
+                <!-- Salary Calc Button -->
+                <button type="button" onclick="openSalaryModal(null)" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs sm:text-sm font-semibold text-amber-900 bg-amber-100 border border-amber-300 hover:bg-amber-200 transition shadow-sm" title="Salary Calculation Template">
+                    <span>Salary Calc</span>
                 </button>
 
                 <!-- Import Excel / CSV -->
@@ -709,6 +716,7 @@
                             </select>
                         </div>
                     </div>
+                    <!-- Add Custom Skill Row -->
                     <div class="flex items-center gap-2">
                         <input type="text" id="customSkillInput" placeholder="Add other skill (e.g., HMI, SCADA, AutoCAD)" class="flex-1 rounded-lg border border-slate-300 px-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500">
                         <select id="customSkillLevel" class="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500">
@@ -806,6 +814,7 @@
                     </label>
                 </div>
 
+                <!-- Night Shift Allowance Toggle -->
                 <div class="p-3 rounded-xl border border-indigo-200 bg-indigo-50/40 flex flex-wrap items-center justify-between gap-3 text-xs font-semibold text-slate-700">
                     <label class="inline-flex items-center gap-2 cursor-pointer">
                         <input type="checkbox" id="sal_nightShiftCb" onchange="toggleNightShiftAllowance()" class="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
@@ -950,7 +959,7 @@
         </table>
     </div>
 
-    <!-- HR Assistant Floating Button & Offline Chat Panel -->
+    <!-- HR Assistant Floating Button & Offline Chat Panel (Bottom-Left Corner) -->
     <button type="button" id="hrAssistantFab" onclick="toggleHrAssistant()" class="fixed bottom-5 left-5 z-50 px-4 py-2.5 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xl flex items-center gap-2 transition">
         <span>HR Assistant</span>
     </button>
@@ -1064,6 +1073,7 @@
         function isCandidateMissing(c) { return !c.name || !c.phone || !c.currentSalary || !c.expectedSalary || !c.noticePeriod; }
         function getCandidateStage(c) { return (c && c.workflowStage) ? c.workflowStage : ((c && c.stage === 'selected') ? 'documents' : 'resume'); }
 
+        /* 10-Minute Inactivity Auto-Logout */
         function resetInactivityTimer() {
             if (inactivityTimer) clearTimeout(inactivityTimer);
             inactivityTimer = setTimeout(() => {
@@ -1078,6 +1088,7 @@
             resetInactivityTimer();
         }
 
+        /* Realistic Galaxy & Automobile 5-Minute Non-Repeating Login Animation */
         function initLoginAnimation() {
             const canvas = document.getElementById('loginBgCanvas');
             if (!canvas) return;
@@ -1094,6 +1105,7 @@
             let currentTheme = 'spiral_galaxy';
             if (lastTheme === 'spiral_galaxy') currentTheme = pickNextTheme();
             else { lastTheme = 'spiral_galaxy'; localStorage.setItem(LOGIN_THEME_KEY, 'spiral_galaxy'); }
+
             setInterval(() => { currentTheme = pickNextTheme(); }, 5 * 60 * 1000);
 
             const resize = () => { canvas.width = window.innerWidth; canvas.height = window.innerHeight; };
@@ -1105,12 +1117,14 @@
                 a: Math.random() * Math.PI * 2, r: Math.random() * 1.1,
                 c: Math.random() < 0.18 ? '#f472b6' : (Math.random() < 0.55 ? '#93c5fd' : '#fde68a')
             }));
+
             let t = 0;
             function draw() {
                 t += 0.008;
                 const w = canvas.width, h = canvas.height, cx = w / 2, cy = h / 2;
                 ctx.fillStyle = '#030712';
                 ctx.fillRect(0, 0, w, h);
+
                 if (currentTheme === 'spiral_galaxy') {
                     const g = ctx.createRadialGradient(cx, cy, 4, cx, cy, Math.max(w, h) * 0.45);
                     g.addColorStop(0, 'rgba(255,244,214,0.92)');
@@ -1167,6 +1181,7 @@
             draw();
         }
 
+        /* IndexedDB */
         function initIndexedDB() {
             return new Promise((resolve) => {
                 if (!window.indexedDB) return resolve(null);
@@ -1476,6 +1491,7 @@
         function moveBackToScreening(id) { const i = candidates.findIndex(x=>x.id===id); if(i>-1){ candidates[i].stage='screening'; candidates[i].workflowStage='interview'; saveCandidates(); } }
         function setCandidateDecision(d) { document.getElementById('f_decision').value = d; if (d==='Selected') document.getElementById('f_workflowStage').value = 'documents'; showToast(`Marked ${d}. Click Save Changes.`, 'success'); }
 
+        /* Safe Drawer Open/Close + Skill Checklist + 3-Way Salary Calc */
         function syncSkillsFromChecklist() {
             const items = [];
             const knownSkills = ['PLC', 'CCD', 'Robo', 'Laser'];
@@ -1488,6 +1504,7 @@
             });
             const el = document.getElementById('f_skills');
             if (!el) return;
+            // Preserve any custom skills already added in the textarea
             const customItems = el.value.split(',').map(s => s.trim()).filter(s => {
                 if (!s) return false;
                 return !knownSkills.some(k => new RegExp('^' + k + '\\s*(?:\\(L[123]\\))?$', 'i').test(s));
@@ -1626,6 +1643,7 @@
             setTimeout(() => { bd.classList.add('hidden'); editingId = null; }, 250);
         }
 
+        /* Robotech Solutions Salary Calculation Modal & Print */
         function toggleNightShiftAllowance() {
             const cb = document.getElementById('sal_nightShiftCb');
             const wrap = document.getElementById('sal_nightShiftWrap');
@@ -1733,6 +1751,7 @@
             window.print();
         }
 
+        /* Offline HR Assistant */
         function toggleHrAssistant() { document.getElementById('hrAssistantPanel')?.classList.toggle('hidden'); }
         function handleHrAssistantQuery(e) {
             e.preventDefault();
@@ -1750,10 +1769,12 @@
             body.scrollTop = body.scrollHeight;
         }
 
+        /* Resume, WhatsApp, Excel Sync & Toast */
         function parseResumeDetails(text, filename = '') {
             const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
             const phoneMatch = text.match(/(?:\+?91[\s-]?)?[6-9]\d{9}/);
             const phone = phoneMatch ? phoneMatch[0].replace(/\s+/g, '') : '';
+
             let name = '';
             for (let i = 0; i < Math.min(5, lines.length); i++) {
                 const line = lines[i];
@@ -1763,14 +1784,17 @@
             if (!name && filename) {
                 name = filename.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').replace(/\b(resume|cv|updated|final)\b/gi, '').trim();
             }
+
             const eduMatch = text.match(/\b(B\.?E\.?|B\.?Tech|M\.?E\.?|M\.?Tech|MBA|MCA|BCA|B\.?Sc|M\.?Sc|B\.?Com|DME|Diploma|ITI)\b[^\n,]{0,40}/i);
             const noticeMatch = text.match(/(?:notice\s*period[:\s-]*)?(\b\d+\s*days\b|\bimmediate\b)/i);
             const posMatch = text.match(/(?:position|role|designation)[:\s-]+([^\n]{2,40})/i);
             const empMatch = text.match(/(?:current\s*employer|company|organization)[:\s-]+([^\n]{2,40})/i);
             const curSalMatch = text.match(/(?:current\s*(?:ctc|salary|take\s*home))[:\s-]+([^\n]{2,25})/i);
             const expSalMatch = text.match(/(?:expected\s*(?:ctc|salary|take\s*home))[:\s-]+([^\n]{2,25})/i);
+
             return {
-                name, phone,
+                name,
+                phone,
                 education: eduMatch ? eduMatch[0].trim() : '',
                 noticePeriod: noticeMatch ? noticeMatch[1].trim() : '',
                 position: posMatch ? posMatch[1].trim() : '',
@@ -1782,7 +1806,10 @@
 
         async function handleResumeFile(file) {
             const statusEl = document.getElementById('parseStatus');
-            if (statusEl) { statusEl.textContent = `Parsing ${file.name}...`; statusEl.classList.remove('hidden'); }
+            if (statusEl) {
+                statusEl.textContent = `Parsing ${file.name}...`;
+                statusEl.classList.remove('hidden');
+            }
             let text = '';
             try {
                 const arrayBuffer = await file.arrayBuffer();
@@ -1803,25 +1830,48 @@
                         const res = await mammoth.extractRawText({ arrayBuffer: arrayBuffer.slice(0) });
                         text = res.value || '';
                     }
-                } catch (parseErr) { console.warn('Text extraction fallback:', parseErr); }
+                } catch (parseErr) {
+                    console.warn('Text extraction fallback:', parseErr);
+                }
 
                 const parsed = parseResumeDetails(text, file.name);
                 const newId = generateId();
                 await saveResumeFileToDB(newId, { name: file.name, type: file.type, data: arrayBuffer });
-                candidates.push({
-                    id: newId, date: getTodayISO(), name: parsed.name || '', employer: parsed.employer || '',
-                    education: parsed.education || '', position: parsed.position || '', phone: parsed.phone || '',
-                    remarks: '', currentSalary: parsed.currentSalary || '', expectedSalary: parsed.expectedSalary || '',
-                    interviewDate: '', interviewTime: '', noticePeriod: parsed.noticePeriod || '',
-                    resumeName: file.name, workflowStage: 'resume', decision: 'Pending', stage: 'screening', docs: {}
-                });
+
+                const newCandidate = {
+                    id: newId,
+                    date: getTodayISO(),
+                    name: parsed.name || '',
+                    employer: parsed.employer || '',
+                    education: parsed.education || '',
+                    position: parsed.position || '',
+                    phone: parsed.phone || '',
+                    remarks: '',
+                    currentSalary: parsed.currentSalary || '',
+                    expectedSalary: parsed.expectedSalary || '',
+                    interviewDate: '',
+                    interviewTime: '',
+                    noticePeriod: parsed.noticePeriod || '',
+                    resumeName: file.name,
+                    workflowStage: 'resume',
+                    decision: 'Pending',
+                    stage: 'screening',
+                    docs: {}
+                };
+
+                candidates.push(newCandidate);
                 saveCandidates();
-                showToast(text.trim() ? `Parsed ${file.name}! Verify details on call.` : `Added ${file.name}! Fill remaining details manually.`, text.trim() ? 'success' : 'info');
+                showToast(
+                    text.trim() ? `Parsed ${file.name}! Verify details on call.` : `Added ${file.name}! Fill remaining details manually.`,
+                    text.trim() ? 'success' : 'info'
+                );
                 openDrawer(newId);
             } catch (err) {
                 console.error('Resume upload error:', err);
                 showToast('Could not read the uploaded file. Please try again.', 'error');
-            } finally { if (statusEl) statusEl.classList.add('hidden'); }
+            } finally {
+                if (statusEl) statusEl.classList.add('hidden');
+            }
         }
 
         async function downloadResume(id) {
@@ -1846,17 +1896,44 @@
             document.getElementById('reconnectExcelBtn')?.classList.toggle('hidden', state !== 'reconnect');
             document.getElementById('unlinkExcelBtn')?.classList.toggle('hidden', state === 'unlinked');
         }
+        function resumeLinkInfo(c) {
+            const BS = String.fromCharCode(92);
+            const name = String(c.resumeName || '').trim();
+            if (!name) return null;
+            if (name.indexOf('http://') === 0 || name.indexOf('https://') === 0) return { path: name, label: 'Open Resume' };
+            let base = (resumeFolderPath || ('D:' + BS + 'Resume' + BS)).trim();
+            const last = base.charAt(base.length - 1);
+            if (last !== BS && last !== '/') base += BS;
+            const parts = String(c.date || '').split('-');
+            const folder = (parts.length === 3 && parts[0].length === 4) ? (parts[2] + '-' + parts[1] + '-' + parts[0] + BS) : '';
+            return { path: base + folder + name, label: name };
+        }
+
         function buildExcelWorkbookBuffer() {
             const wb = XLSX.utils.book_new();
-            const rows = sortCandidatesByDateAsc(candidates).map((c, idx) => [
+            const sorted = sortCandidatesByDateAsc(candidates);
+            const rows = sorted.map((c, idx) => [
                 idx+1, c.date||'', c.name||'', c.employer||'', c.education||'', c.position||'', c.phone||'',
                 c.remarks||'', c.currentSalary||'', c.expectedSalary||'', c.hikePercent||'', c.willingLocations||'',
-                c.currentSkillLevel||c.skills||'', c.interviewDate||'', c.interviewTime||'', c.noticePeriod||'', c.resumeName||'', c.customerSite||'',
+                c.currentSkillLevel||c.skills||'', c.interviewDate||'', c.interviewTime||'', c.noticePeriod||'', '', c.customerSite||'',
                 c.siteLocation||'', c.skills||'', c.resignationReason||'', getCandidateStage(c), c.decision||'Pending'
             ]);
-            XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([EXCEL_HEADERS, ...rows]), 'Candidates');
+            const ws = XLSX.utils.aoa_to_sheet([EXCEL_HEADERS, ...rows]);
+            sorted.forEach((c, idx) => {
+                const info = resumeLinkInfo(c);
+                if (!info) return;
+                const ref = XLSX.utils.encode_cell({ r: idx + 1, c: 16 }); // column Q = Resume
+                const esc = s => String(s).replace(/"/g, '""');
+                ws[ref] = {
+                    t: 's',
+                    v: info.label,
+                    f: `HYPERLINK("${esc(info.path)}","${esc(info.label)}")`
+                };
+            });
+            XLSX.utils.book_append_sheet(wb, ws, 'Candidates');
             return XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
         }
+
         async function syncToLinkedExcel(reqPerm) {
             if (!excelFileHandle || !window.XLSX) return;
             try {
