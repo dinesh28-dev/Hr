@@ -1088,7 +1088,62 @@
 
     // EXCEL EXPORT / IMPORT
     document.getElementById('exportExcelBtn').addEventListener('click', () => {
-      const ws = XLSX.utils.json_to_sheet(candidates);
+      const baseFolder = (localStorage.getItem(RESUME_FOLDER_KEY) || 'D:\\Resume\\').trim().replace(/[\\/]*$/, '\\');
+      const exportRows = candidates.map((c, idx) => {
+        const fileName = String(c.resumeName || '').trim();
+        return {
+          'Sl.No': idx + 1,
+          'ID': c.id || '',
+          'Date': c.date || '',
+          'Name': c.name || '',
+          'Current Employer': c.employer || '',
+          'Education Details': c.education || '',
+          'Position': c.position || '',
+          'Phone No': c.phone || '',
+          'Remarks': c.remarks || '',
+          'Current Take Home': c.currentSalary || '',
+          'Expected Take Home': c.expectedSalary || '',
+          'Hike %': c.hikePercent || '',
+          'Willing Location': c.willingLocations || c.location || '',
+          'Current Skill Level': c.currentSkillLevel || '',
+          'Interview Date': c.interviewDate || '',
+          'Interview Time': c.interviewTime || '',
+          'Notice Period': c.noticePeriod || '',
+          'Resume': fileName,
+          'Customer Site': c.customerSite || '',
+          'Site Location': c.siteLocation || '',
+          'Key Skills': c.skills || '',
+          'Reason for Resignation': c.resignationReason || '',
+          'Exp EMS': c.expEms || '',
+          'Exp Other': c.expOther || '',
+          'Total Experience': c.experience || '',
+          'Workflow Stage': c.workflowStage || 'resume',
+          'Decision': c.decision || 'Pending'
+        };
+      });
+      const ws = XLSX.utils.json_to_sheet(exportRows);
+
+      // Attach REAL clickable hyperlinks directly to the Resume column (Column R, index 17)
+      candidates.forEach((c, idx) => {
+        const fileName = String(c.resumeName || '').trim();
+        if (!fileName) return;
+        const cellRef = XLSX.utils.encode_cell({ r: idx + 1, c: 17 });
+        let target = fileName;
+        if (!/^https?:\/\//i.test(fileName)) {
+          const m = String(c.date || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+          const dateFolder = m ? `${m[3]}-${m[2]}-${m[1]}\\` : '';
+          target = `${baseFolder}${dateFolder}${fileName}`;
+        }
+        const safeTarget = target.replace(/"/g, '""');
+        const safeLabel = fileName.replace(/"/g, '""');
+        ws[cellRef] = {
+          t: 's',
+          v: fileName,
+          f: `HYPERLINK("${safeTarget}","${safeLabel}")`,
+          l: { Target: target, Tooltip: `Open ${fileName}` }
+        };
+      });
+
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, 'Candidates');
       XLSX.writeFile(wb, 'RecruitTrack_Candidates.xlsx');
