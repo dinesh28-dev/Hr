@@ -1,0 +1,1406 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RecruitTrack Local ERP — Robotech Solutions</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Inter', sans-serif; }
+    .watermark { position: fixed; right: 16px; bottom: 12px; font-weight: 800; letter-spacing: 0.14em; font-size: 12px; color: rgba(15, 23, 42, 0.25); pointer-events: none; z-index: 40; user-select: none; }
+    #robotechPrintSheet { display: none; font-family: Calibri, Arial, sans-serif; color: #000; }
+    @media print {
+      @page { size: A4 portrait; margin: 0; }
+      body * { visibility: hidden !important; }
+      #robotechPrintSheet, #robotechPrintSheet * { visibility: visible !important; }
+      #robotechPrintSheet {
+        display: block !important;
+        position: fixed;
+        inset: 0;
+        width: 210mm;
+        padding: 12mm 14mm;
+        background: #fff !important;
+        margin: 0 auto;
+      }
+      .ps-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-family: Calibri, Arial, sans-serif; font-size: 11pt; }
+      .ps-table td, .ps-table th { border: 1px solid #000; padding: 3px 6px; vertical-align: middle; line-height: 1.25; }
+      .ps-outer { border: 2px solid #000 !important; }
+      .ps-vertical {
+        writing-mode: vertical-rl;
+        transform: rotate(180deg);
+        text-align: center;
+        font-weight: 700;
+        font-size: 10.5pt;
+        letter-spacing: 0.3px;
+        line-height: 1.15;
+        padding: 4px 2px !important;
+      }
+      .no-border { border: none !important; }
+      .br-2 { border-right: 2px solid #000 !important; }
+      .bl-2 { border-left: 2px solid #000 !important; }
+      .bt-2 { border-top: 2px solid #000 !important; }
+      .bb-2 { border-bottom: 2px solid #000 !important; }
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen">
+
+  <!-- LOGIN GATE -->
+  <div id="loginGate" class="fixed inset-0 z-50 bg-slate-950 flex items-center justify-center p-4 overflow-hidden">
+    <canvas id="galaxyCanvas" class="fixed inset-0 w-full h-full pointer-events-none"></canvas>
+    <div class="relative z-10 w-full max-w-md bg-white/95 backdrop-blur-md rounded-2xl shadow-2xl p-8 border border-white/30">
+      <div class="flex items-center gap-3 mb-6">
+        <div class="w-11 h-11 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-extrabold text-lg">RT</div>
+        <div>
+          <h1 class="text-xl font-extrabold text-slate-900">RecruitTrack Local ERP</h1>
+          <p class="text-xs text-slate-500">Robotech Solutions — Recruitment Portal</p>
+        </div>
+      </div>
+      <div class="space-y-4">
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Username</label>
+          <input id="loginUser" type="text" placeholder="Enter username" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 outline-none text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Password</label>
+          <input id="loginPass" type="password" placeholder="Enter password" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 outline-none text-sm" />
+        </div>
+        <p id="loginErr" class="hidden text-xs text-rose-600 font-medium">Invalid username or password.</p>
+        <button id="loginBtn" class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm shadow transition">Sign In</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MAIN APP -->
+  <div id="mainApp" class="hidden min-h-screen flex flex-col">
+    <!-- HEADER -->
+    <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200">
+      <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-extrabold text-sm">RT</div>
+          <span class="font-extrabold text-base tracking-tight">RecruitTrack Local ERP</span>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <!-- LOCAL EXCEL AUTO-SYNC BAR -->
+          <div id="excelSyncBar" class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200 text-xs">
+            <span id="excelSyncDot" class="w-2 h-2 rounded-full bg-slate-400"></span>
+            <span id="excelSyncLabel" class="font-medium text-slate-600 max-w-[140px] truncate">Excel: Not Linked</span>
+            <button id="linkExcelBtn" type="button" class="px-2 py-0.5 rounded bg-white border border-slate-300 hover:bg-slate-50 font-semibold text-slate-700">Link</button>
+            <button id="newExcelBtn" type="button" class="px-2 py-0.5 rounded bg-white border border-slate-300 hover:bg-slate-50 font-semibold text-slate-700">New</button>
+            <button id="unlinkExcelBtn" type="button" class="hidden px-1.5 py-0.5 rounded text-slate-400 hover:text-rose-600 font-bold" title="Unlink Excel">✕</button>
+          </div>
+          <button id="openCloudSyncBtn" class="px-3 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 hover:bg-emerald-100 text-xs font-semibold transition">☁ Cloud Sheet</button>
+          <button id="openSalaryModalBtn" class="px-3 py-1.5 rounded-lg bg-amber-100 border border-amber-300 text-amber-900 hover:bg-amber-200 text-xs font-semibold transition">Salary Calc</button>
+          <label class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-xs font-semibold cursor-pointer transition">
+            Import
+            <input id="excelImportInput" type="file" accept=".xlsx,.xls,.csv" class="hidden" />
+          </label>
+          <button id="exportExcelBtn" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition">Export Excel</button>
+          <button id="addCandidateBtn" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition">+ Add Candidate</button>
+          <button id="logoutBtn" class="px-3 py-1.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 hover:bg-rose-100 text-xs font-semibold transition">Logout</button>
+        </div>
+      </div>
+
+      <!-- STAGE TABS -->
+      <div class="max-w-7xl mx-auto px-4 pb-2.5 flex items-center gap-1.5 overflow-x-auto">
+        <button data-tab="dashboard" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 text-white whitespace-nowrap">Dashboard</button>
+        <button data-tab="all" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 whitespace-nowrap">All Screening <span id="cnt_all" class="ml-1 px-1.5 py-0.5 rounded bg-white text-slate-700">0</span></button>
+        <button data-tab="resume" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 whitespace-nowrap">1. Resume <span id="cnt_resume" class="ml-1 px-1.5 py-0.5 rounded bg-white">0</span></button>
+        <button data-tab="screening" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 whitespace-nowrap">2. Screening <span id="cnt_screening" class="ml-1 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">0</span></button>
+        <button data-tab="interview" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 whitespace-nowrap">3. Interview <span id="cnt_interview" class="ml-1 px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800">0</span></button>
+        <button data-tab="documents" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 whitespace-nowrap">4. Documents <span id="cnt_documents" class="ml-1 px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">0</span></button>
+        <button data-tab="salary" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 whitespace-nowrap">5. Salary <span id="cnt_salary" class="ml-1 px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">0</span></button>
+        <button data-tab="offer" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 whitespace-nowrap">6. Offer Letter <span id="cnt_offer" class="ml-1 px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">0</span></button>
+        <button data-tab="onboarding" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 whitespace-nowrap">7. Onboarding <span id="cnt_onboarding" class="ml-1 px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">0</span></button>
+      </div>
+    </header>
+
+    <!-- CONTENT -->
+    <main class="max-w-7xl w-full mx-auto px-4 py-5 flex-1">
+
+      <!-- DASHBOARD VIEW -->
+      <section id="dashboardView" class="space-y-5">
+        <div class="rounded-2xl bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white p-6 flex flex-wrap items-center justify-between gap-4 shadow-lg">
+          <div>
+            <span class="inline-block px-2.5 py-0.5 rounded-full bg-indigo-500/30 text-indigo-200 text-[11px] font-semibold mb-2">Executive Overview</span>
+            <h2 class="text-2xl font-extrabold">Recruitment Pipeline Dashboard</h2>
+            <p class="text-sm text-slate-300 mt-1">Real-time visibility across all 7 stages from Resume Collection to Onboarding.</p>
+          </div>
+          <div class="flex gap-2">
+            <button onclick="switchTab('all')" class="px-4 py-2 rounded-xl bg-white text-slate-900 text-xs font-bold hover:bg-slate-100 transition">Open Screening Table</button>
+            <button onclick="openNewCandidate()" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-500 transition">+ Add Candidate</button>
+          </div>
+        </div>
+
+        <!-- KPI CARDS -->
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+            <p class="text-[11px] font-bold text-slate-500 uppercase">Total Pipeline</p>
+            <div class="mt-2 flex items-baseline justify-between">
+              <span id="kpiTotal" class="text-3xl font-extrabold">0</span>
+              <span class="text-xs text-slate-400">candidates</span>
+            </div>
+          </div>
+          <div class="bg-white rounded-2xl border border-indigo-200 p-4 shadow-sm">
+            <p class="text-[11px] font-bold text-indigo-600 uppercase">Active Interviews</p>
+            <div class="mt-2 flex items-baseline justify-between">
+              <span id="kpiInterviews" class="text-3xl font-extrabold text-indigo-700">0</span>
+              <span class="text-xs text-indigo-400">scheduled</span>
+            </div>
+          </div>
+          <div class="bg-white rounded-2xl border border-emerald-200 p-4 shadow-sm">
+            <p class="text-[11px] font-bold text-emerald-600 uppercase">Selection Rate</p>
+            <div class="mt-2 flex items-baseline justify-between">
+              <span id="kpiRate" class="text-3xl font-extrabold text-emerald-700">0%</span>
+              <span id="kpiSelectedSub" class="text-xs text-emerald-600">0 selected</span>
+            </div>
+          </div>
+          <div class="bg-white rounded-2xl border border-amber-200 p-4 shadow-sm">
+            <p class="text-[11px] font-bold text-amber-600 uppercase">Action Needed</p>
+            <div class="mt-2 flex items-baseline justify-between">
+              <span id="kpiAction" class="text-3xl font-extrabold text-amber-600">0</span>
+              <span class="text-xs text-amber-500">missing info</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- DECISION CARDS -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <button onclick="filterDecision('Selected')" class="text-left bg-white rounded-2xl border border-emerald-200 p-4 hover:shadow-md transition flex items-center justify-between">
+            <div>
+              <p class="text-xs font-bold text-emerald-700 uppercase">Selected</p>
+              <p id="decSelected" class="text-2xl font-extrabold text-emerald-700 mt-1">0</p>
+              <p class="text-[11px] text-slate-400 mt-1">Click to view candidates →</p>
+            </div>
+            <div class="w-10 h-10 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold">✓</div>
+          </button>
+          <button onclick="filterDecision('Hold')" class="text-left bg-white rounded-2xl border border-amber-200 p-4 hover:shadow-md transition flex items-center justify-between">
+            <div>
+              <p class="text-xs font-bold text-amber-700 uppercase">Hold</p>
+              <p id="decHold" class="text-2xl font-extrabold text-amber-600 mt-1">0</p>
+              <p class="text-[11px] text-slate-400 mt-1">Click to view candidates →</p>
+            </div>
+            <div class="w-10 h-10 rounded-full bg-amber-100 text-amber-700 flex items-center justify-center font-bold">⏸</div>
+          </button>
+          <button onclick="filterDecision('Rejected')" class="text-left bg-white rounded-2xl border border-rose-200 p-4 hover:shadow-md transition flex items-center justify-between">
+            <div>
+              <p class="text-xs font-bold text-rose-700 uppercase">Rejected</p>
+              <p id="decRejected" class="text-2xl font-extrabold text-rose-700 mt-1">0</p>
+              <p class="text-[11px] text-slate-400 mt-1">Click to view candidates →</p>
+            </div>
+            <div class="w-10 h-10 rounded-full bg-rose-100 text-rose-700 flex items-center justify-center font-bold">✕</div>
+          </button>
+        </div>
+
+        <!-- FUNNEL & SCHEDULED INTERVIEWS -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+              <div>
+                <h3 class="font-bold text-sm">7-Stage Recruitment Funnel</h3>
+                <p class="text-xs text-slate-500">Day-wise & Month-wise counts</p>
+              </div>
+              <div class="flex gap-2">
+                <input id="funnelDay" type="date" class="px-2 py-1 rounded-lg border border-slate-300 text-xs" />
+                <input id="funnelMonth" type="month" class="px-2 py-1 rounded-lg border border-slate-300 text-xs" />
+              </div>
+            </div>
+            <div id="funnelContainer" class="space-y-3"></div>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+            <div class="flex items-center justify-between mb-4">
+              <div>
+                <h3 class="font-bold text-sm">Scheduled Interviews</h3>
+                <p class="text-xs text-slate-500">Click a candidate to open Phone Call Mode</p>
+              </div>
+              <button onclick="switchTab('interview')" class="text-xs font-semibold text-indigo-600 hover:underline">View all</button>
+            </div>
+            <div id="scheduledInterviewsList" class="space-y-2.5 max-h-80 overflow-y-auto"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TABLE VIEW -->
+      <section id="tableView" class="hidden space-y-4">
+        <!-- RESUME UPLOAD BAR -->
+        <div id="dropZone" class="bg-white border-2 border-dashed border-slate-300 hover:border-indigo-400 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 cursor-pointer transition">
+          <div>
+            <p class="text-sm font-bold text-slate-800">Upload Resume (PDF / DOCX / TXT) — Click or Drag & Drop</p>
+            <p class="text-xs text-slate-500">Auto-extracts Name, Phone & Skills and opens Phone Call Mode.</p>
+          </div>
+          <div class="flex gap-2">
+            <button id="pasteResumeBtn" type="button" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-semibold">Paste Resume Text</button>
+            <input id="resumeFileInput" type="file" accept=".pdf,.doc,.docx,.txt" class="hidden" />
+          </div>
+        </div>
+
+        <!-- SEARCH & FILTERS -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-3 flex flex-wrap items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-2 flex-1">
+            <input id="searchInput" type="text" placeholder="Search name, phone, role..." class="w-full sm:w-64 px-3 py-1.5 rounded-xl border border-slate-300 text-xs outline-none focus:ring-2 focus:ring-indigo-500" />
+            <div class="flex flex-wrap gap-1 bg-slate-100 p-1 rounded-xl text-xs font-semibold">
+              <button data-flt="all" class="flt-btn px-2.5 py-1 rounded-lg bg-white shadow-sm">All</button>
+              <button data-flt="missing" class="flt-btn px-2.5 py-1 rounded-lg text-slate-700">Missing Info</button>
+              <button data-flt="scheduled" class="flt-btn px-2.5 py-1 rounded-lg text-slate-700">Scheduled</button>
+              <button data-flt="complete" class="flt-btn px-2.5 py-1 rounded-lg text-slate-700">Complete</button>
+              <button data-flt="Selected" class="flt-btn px-2.5 py-1 rounded-lg text-emerald-700">Selected</button>
+              <button data-flt="Hold" class="flt-btn px-2.5 py-1 rounded-lg text-amber-700">Hold</button>
+              <button data-flt="Rejected" class="flt-btn px-2.5 py-1 rounded-lg text-rose-700">Rejected</button>
+            </div>
+          </div>
+          <button id="clearAllBtn" class="text-xs font-semibold text-rose-600 hover:underline">Clear All Data</button>
+        </div>
+
+        <!-- EXCEL RESUME HYPERLINK FOLDER BAR -->
+        <div class="bg-white rounded-2xl border border-slate-200 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span class="font-semibold text-slate-600">Excel Resume Hyperlink Folder:</span>
+          <div class="flex items-center gap-2 flex-1 sm:flex-none">
+            <input id="resumeFolderInput" type="text" placeholder="e.g., C:\Resumes\ or Resumes/" class="w-full sm:w-64 px-3 py-1.5 rounded-xl border border-slate-300 outline-none focus:ring-2 focus:ring-indigo-500" />
+            <button id="saveResumeFolderBtn" type="button" class="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold">Save Path</button>
+          </div>
+        </div>
+
+        <!-- DATA TABLE -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead class="bg-slate-50 border-b border-slate-200 text-[11px] uppercase tracking-wider text-slate-500">
+                <tr>
+                  <th class="px-3 py-3 font-bold">Sl.No</th>
+                  <th class="px-3 py-3 font-bold">Date</th>
+                  <th class="px-3 py-3 font-bold">Name</th>
+                  <th class="px-3 py-3 font-bold">Current Employer</th>
+                  <th class="px-3 py-3 font-bold">Position</th>
+                  <th class="px-3 py-3 font-bold">Phone No</th>
+                  <th class="px-3 py-3 font-bold">Current Take Home</th>
+                  <th class="px-3 py-3 font-bold">Expected Take Home</th>
+                  <th class="px-3 py-3 font-bold">Hike %</th>
+                  <th class="px-3 py-3 font-bold">Willing Location</th>
+                  <th class="px-3 py-3 font-bold">Current Skill Level</th>
+                  <th class="px-3 py-3 font-bold">Interview Date</th>
+                  <th class="px-3 py-3 font-bold text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody id="candidatesTbody" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- PHONE CALL MODE DRAWER -->
+  <div id="candidateDrawer" class="hidden fixed inset-0 z-40 bg-slate-900/40 backdrop-blur-xs flex justify-end">
+    <div class="w-full max-w-lg bg-white h-full shadow-2xl flex flex-col">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+        <div>
+          <span class="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700 text-[10px] font-bold">Phone Call Mode</span>
+          <h3 class="font-extrabold text-base mt-1">Verify Candidate Details</h3>
+        </div>
+        <button id="closeDrawerBtn" class="text-slate-400 hover:text-slate-700 text-xl font-bold">✕</button>
+      </div>
+
+      <div class="p-5 overflow-y-auto flex-1 space-y-4 text-xs">
+        <input id="f_id" type="hidden" />
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block font-semibold text-slate-600 mb-1">Date</label>
+            <input id="f_date" type="date" class="w-full px-3 py-2 rounded-xl border border-slate-300" />
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-600 mb-1">Phone No *</label>
+            <input id="f_phone" type="text" placeholder="+91 9876543210" class="w-full px-3 py-2 rounded-xl border border-amber-400 bg-amber-50/40" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block font-semibold text-slate-600 mb-1">Candidate Name *</label>
+          <input id="f_name" type="text" placeholder="Full Name" class="w-full px-3 py-2 rounded-xl border border-amber-400 bg-amber-50/40" />
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block font-semibold text-slate-600 mb-1">Position / Role</label>
+            <input id="f_position" type="text" class="w-full px-3 py-2 rounded-xl border border-slate-300" />
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-600 mb-1">Current Employer</label>
+            <input id="f_employer" type="text" class="w-full px-3 py-2 rounded-xl border border-slate-300" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block font-semibold text-slate-600 mb-1">Customer Site</label>
+            <input id="f_customerSite" type="text" placeholder="e.g., Titan Automation" class="w-full px-3 py-2 rounded-xl border border-slate-300" />
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-600 mb-1">Site Location</label>
+            <select id="f_siteLocation" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
+              <option value="">-- Select Location --</option>
+              <option value="Chennai">Chennai</option>
+              <option value="Hosur">Hosur</option>
+              <option value="Bengaluru">Bengaluru</option>
+              <option value="Hyderabad">Hyderabad</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label class="block font-semibold text-slate-600 mb-1">Willing Location to Work</label>
+          <div class="flex flex-wrap gap-3 p-2.5 rounded-xl border border-slate-200 bg-slate-50">
+            <label class="flex items-center gap-1.5"><input type="checkbox" class="loc-chk" value="Chennai"> Chennai</label>
+            <label class="flex items-center gap-1.5"><input type="checkbox" class="loc-chk" value="Hosur"> Hosur</label>
+            <label class="flex items-center gap-1.5"><input type="checkbox" class="loc-chk" value="Bengaluru"> Bengaluru</label>
+            <label class="flex items-center gap-1.5"><input type="checkbox" class="loc-chk" value="Hyderabad"> Hyderabad</label>
+          </div>
+        </div>
+
+        <div>
+          <label class="block font-semibold text-slate-600 mb-1">Education Details</label>
+          <input id="f_education" type="text" placeholder="e.g., B.E Electrical / DME" class="w-full px-3 py-2 rounded-xl border border-slate-300" />
+        </div>
+
+        <!-- EMS + OTHER FIELD EXPERIENCE -->
+        <div class="grid grid-cols-3 gap-2">
+          <div>
+            <label class="block font-semibold text-slate-600 mb-1">Exp in EMS (Yrs)</label>
+            <input id="f_expEms" type="number" step="0.1" min="0" placeholder="0" class="w-full px-3 py-2 rounded-xl border border-slate-300" />
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-600 mb-1">Other Field (Yrs)</label>
+            <input id="f_expOther" type="number" step="0.1" min="0" placeholder="0" class="w-full px-3 py-2 rounded-xl border border-slate-300" />
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-600 mb-1">Total Exp</label>
+            <input id="f_experience" type="text" readonly placeholder="Auto" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-100 font-bold" />
+          </div>
+        </div>
+
+        <!-- SALARY & HIKE CALCULATOR -->
+        <div class="grid grid-cols-3 gap-2">
+          <div>
+            <label class="block font-semibold text-slate-600 mb-1">Current Take Home</label>
+            <input id="f_currentSalary" type="number" placeholder="25000" class="w-full px-3 py-2 rounded-xl border border-amber-400 bg-amber-50/40" />
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-600 mb-1">Expected Take Home</label>
+            <input id="f_expectedSalary" type="number" placeholder="35000" class="w-full px-3 py-2 rounded-xl border border-amber-400 bg-amber-50/40" />
+          </div>
+          <div>
+            <label class="block font-semibold text-emerald-700 mb-1">Hike %</label>
+            <input id="f_hikePercent" type="text" placeholder="20%" class="w-full px-3 py-2 rounded-xl border border-emerald-400 bg-emerald-50/40 font-bold text-emerald-700" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2">
+          <div>
+            <label class="block font-semibold text-slate-600 mb-1">Notice Period</label>
+            <input id="f_noticePeriod" type="text" placeholder="15 Days" class="w-full px-3 py-2 rounded-xl border border-amber-400 bg-amber-50/40" />
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-600 mb-1">Interview Date</label>
+            <input id="f_interviewDate" type="date" class="w-full px-3 py-2 rounded-xl border border-amber-400 bg-amber-50/40" />
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-600 mb-1">Interview Time</label>
+            <input id="f_interviewTime" type="time" class="w-full px-3 py-2 rounded-xl border border-slate-300" />
+          </div>
+        </div>
+
+        <!-- CURRENT SKILL LEVEL & CHECKLIST -->
+        <div>
+          <label class="block font-semibold text-slate-600 mb-1">Current Skill Level</label>
+          <select id="f_currentSkillLevel" class="w-full px-3 py-2 rounded-xl border border-indigo-300 bg-indigo-50/40 font-semibold">
+            <option value="">-- Select Level --</option>
+            <option value="Fresher">Fresher</option>
+            <option value="L1">L1</option>
+            <option value="L2">L2</option>
+            <option value="L3">L3</option>
+            <option value="Expert">Expert</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="block font-semibold text-slate-600 mb-1">Skill Checklist & Level (L1 / L2 / L3)</label>
+          <div class="grid grid-cols-2 gap-2 p-3 rounded-xl border border-slate-200 mb-2">
+            <div class="flex items-center justify-between gap-2">
+              <label class="flex items-center gap-1.5 font-semibold"><input type="checkbox" class="skill-chk" value="PLC"> PLC</label>
+              <select class="skill-lvl border border-slate-300 rounded-lg px-1.5 py-0.5" data-skill="PLC"><option>L1</option><option>L2</option><option>L3</option></select>
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <label class="flex items-center gap-1.5 font-semibold"><input type="checkbox" class="skill-chk" value="CCD"> CCD</label>
+              <select class="skill-lvl border border-slate-300 rounded-lg px-1.5 py-0.5" data-skill="CCD"><option>L1</option><option>L2</option><option>L3</option></select>
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <label class="flex items-center gap-1.5 font-semibold"><input type="checkbox" class="skill-chk" value="Robo"> Robo</label>
+              <select class="skill-lvl border border-slate-300 rounded-lg px-1.5 py-0.5" data-skill="Robo"><option>L1</option><option>L2</option><option>L3</option></select>
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <label class="flex items-center gap-1.5 font-semibold"><input type="checkbox" class="skill-chk" value="Laser"> Laser</label>
+              <select class="skill-lvl border border-slate-300 rounded-lg px-1.5 py-0.5" data-skill="Laser"><option>L1</option><option>L2</option><option>L3</option></select>
+            </div>
+          </div>
+          <!-- ADD CUSTOM SKILL -->
+          <div class="flex gap-2 mb-2">
+            <input id="customSkillName" type="text" placeholder="Add other skill (e.g., HMI, SCADA)" class="flex-1 px-3 py-1.5 rounded-xl border border-slate-300" />
+            <select id="customSkillLevel" class="px-2 py-1.5 rounded-xl border border-slate-300 bg-white"><option>L1</option><option>L2</option><option>L3</option></select>
+            <button id="addCustomSkillBtn" type="button" class="px-3 py-1.5 rounded-xl bg-indigo-600 text-white font-semibold">+ Add</button>
+          </div>
+          <textarea id="f_skills" rows="2" placeholder="Key Skills (Auto-synced)" class="w-full px-3 py-2 rounded-xl border border-slate-300"></textarea>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block font-semibold text-slate-600 mb-1">Workflow Stage</label>
+            <select id="f_workflowStage" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
+              <option value="resume">1. Resume</option>
+              <option value="screening">2. Screening</option>
+              <option value="interview">3. Interview</option>
+              <option value="documents">4. Documents</option>
+              <option value="salary">5. Salary</option>
+              <option value="offer">6. Offer Letter</option>
+              <option value="onboarding">7. Onboarding</option>
+            </select>
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-600 mb-1">Decision</label>
+            <select id="f_decision" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
+              <option value="Pending">Pending</option>
+              <option value="Selected">Selected</option>
+              <option value="Hold">Hold</option>
+              <option value="Rejected">Rejected</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label class="block font-semibold text-slate-600 mb-1">Reason for Resignation</label>
+          <textarea id="f_resignationReason" rows="2" class="w-full px-3 py-2 rounded-xl border border-slate-300"></textarea>
+        </div>
+        <div>
+          <label class="block font-semibold text-slate-600 mb-1">Remarks</label>
+          <textarea id="f_remarks" rows="2" class="w-full px-3 py-2 rounded-xl border border-slate-300"></textarea>
+        </div>
+      </div>
+
+      <div class="px-5 py-3 border-t border-slate-200 flex items-center justify-between gap-2 bg-slate-50">
+        <button id="deleteCandidateBtn" class="px-3 py-2 rounded-xl text-rose-600 hover:bg-rose-50 text-xs font-semibold">Delete</button>
+        <div class="flex gap-2">
+          <button id="drawerSalaryBtn" class="px-3 py-2 rounded-xl bg-amber-100 text-amber-900 text-xs font-semibold">Salary Calc</button>
+          <button id="drawerSaveBtn" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold">Save Changes</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- GOOGLE SHEET CLOUD SYNC MODAL -->
+  <div id="cloudSyncModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 border border-slate-200">
+      <div class="flex items-start justify-between mb-4">
+        <div>
+          <h3 class="text-base font-extrabold">Google Sheet Online Sync</h3>
+          <p class="text-xs text-slate-500">Connect your Drive copy via Apps Script Web App URL</p>
+        </div>
+        <button id="closeCloudModalBtn" class="text-slate-400 hover:text-slate-700 text-lg font-bold">✕</button>
+      </div>
+      <label class="block text-xs font-semibold text-slate-700 mb-1">Apps Script Web App URL</label>
+      <input id="gsWebAppUrl" type="url" placeholder="https://script.google.com/macros/s/.../exec" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs mb-4 focus:ring-2 focus:ring-emerald-500 outline-none" />
+      <div class="flex flex-wrap gap-2 mb-3">
+        <button id="gsSaveUrlBtn" class="px-3.5 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold">Save URL</button>
+        <button id="gsPullBtn" class="px-3.5 py-2 rounded-xl bg-indigo-600 text-white text-xs font-semibold">Pull from Sheet</button>
+        <button id="gsPushBtn" class="px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-semibold">Push to Sheet</button>
+      </div>
+      <p id="gsStatusMsg" class="text-xs text-slate-500">Not synced yet.</p>
+    </div>
+  </div>
+
+  <!-- SALARY CALCULATION MODAL -->
+  <div id="salaryModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-2xl p-6 border border-slate-200 max-h-[92vh] overflow-y-auto">
+      <div class="flex items-start justify-between mb-4">
+        <div>
+          <h3 class="text-lg font-extrabold">Salary Calculation Template — Robotech Solutions</h3>
+          <p class="text-xs text-slate-500">Enter any ONE yellow input (Gross, Net Salary, or Monthly CTC)</p>
+        </div>
+        <button id="closeSalaryModalBtn" class="text-slate-400 hover:text-slate-700 text-lg font-bold">✕</button>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-3 text-xs">
+        <div>
+          <label class="font-semibold text-slate-600">Emp Name</label>
+          <input id="sal_name" type="text" placeholder="Candidate Name" class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-300" />
+        </div>
+        <div>
+          <label class="font-semibold text-slate-600">Employee ID #</label>
+          <input id="sal_empId" type="text" placeholder="RBSXXXX" class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-300" />
+        </div>
+        <div>
+          <label class="font-semibold text-slate-600">Joining Date</label>
+          <input id="sal_doj" type="date" class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-300" />
+        </div>
+      </div>
+
+      <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs flex flex-wrap gap-4 mb-4">
+        <span class="font-bold">PF Deduction Mode:</span>
+        <label class="flex items-center gap-1.5"><input type="radio" name="pfMode" value="standard" checked /> Standard (₹3,000 / ₹3,250)</label>
+        <label class="flex items-center gap-1.5"><input type="radio" name="pfMode" value="both" /> Both PF from Employee (₹6,250)</label>
+      </div>
+
+      <!-- NIGHT SHIFT CHECKBOX -->
+      <div class="p-3 rounded-xl bg-indigo-50 border border-indigo-200 text-xs flex flex-wrap items-center justify-between gap-3 mb-4">
+        <label class="flex items-center gap-2 font-bold text-indigo-900">
+          <input id="sal_nightShiftChk" type="checkbox" />
+          Night Shift Allowance Available
+        </label>
+        <div id="sal_nightShiftBox" class="hidden flex items-center gap-2">
+          <label class="text-indigo-800 font-semibold">Amount (₹):</label>
+          <input id="sal_nightShiftAmt" type="number" value="0" class="w-28 px-2.5 py-1 rounded-lg border border-indigo-300 bg-white" />
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4 text-xs">
+        <div>
+          <label class="font-bold text-slate-700">Gross Salary (₹)</label>
+          <input id="sal_gross" type="number" value="40000" class="w-full mt-1 px-3 py-2.5 rounded-xl border-2 border-amber-400 bg-amber-50 font-extrabold text-base" />
+        </div>
+        <div>
+          <label class="font-bold text-slate-700">Net Salary / Take Home (₹)</label>
+          <input id="sal_net" type="number" class="w-full mt-1 px-3 py-2.5 rounded-xl border-2 border-amber-400 bg-amber-50 font-extrabold text-base" />
+        </div>
+        <div>
+          <label class="font-bold text-slate-700">Monthly CTC (₹)</label>
+          <input id="sal_ctc" type="number" class="w-full mt-1 px-3 py-2.5 rounded-xl border-2 border-amber-400 bg-amber-50 font-extrabold text-base" />
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 mb-4 text-xs">
+        <div class="p-2.5 rounded-xl border border-slate-200"><p class="text-slate-500">Basic (50%)</p><p id="s_basic" class="font-bold text-sm">0</p></div>
+        <div class="p-2.5 rounded-xl border border-slate-200"><p class="text-slate-500">DA (15%)</p><p id="s_da" class="font-bold text-sm">0</p></div>
+        <div class="p-2.5 rounded-xl border border-slate-200"><p class="text-slate-500">HRA (20%)</p><p id="s_hra" class="font-bold text-sm">0</p></div>
+        <div class="p-2.5 rounded-xl border border-slate-200"><p class="text-slate-500">Conv. (5%)</p><p id="s_conv" class="font-bold text-sm">0</p></div>
+        <div class="p-2.5 rounded-xl border border-slate-200"><p class="text-slate-500">Spl. (10%)</p><p id="s_spl" class="font-bold text-sm">0</p></div>
+      </div>
+
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-5 text-xs">
+        <div class="p-3 rounded-xl bg-rose-50 border border-rose-200"><p class="text-rose-700 font-semibold">Employee PF</p><p id="s_empPf" class="font-extrabold text-base text-rose-800">3000</p></div>
+        <div class="p-3 rounded-xl bg-indigo-50 border border-indigo-200"><p class="text-indigo-700 font-semibold">Employer PF</p><p id="s_erPf" class="font-extrabold text-base text-indigo-800">3250</p></div>
+        <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200"><p class="text-emerald-700 font-semibold">Yearly CTC</p><p id="s_yearly" class="font-extrabold text-base text-emerald-800">0</p></div>
+        <div class="p-3 rounded-xl border border-slate-200">
+          <label class="text-slate-600 font-semibold">OT Amount (₹)</label>
+          <input id="sal_ot" type="number" value="0" class="w-full mt-1 px-2 py-1 rounded border border-slate-300 font-bold" />
+        </div>
+      </div>
+
+      <div class="flex justify-end gap-2">
+        <button id="cancelSalaryBtn" class="px-4 py-2 rounded-xl border border-slate-300 text-xs font-semibold">Close</button>
+        <button id="printSalaryBtn" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold">Print Template</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- A4 PRINT TEMPLATE -->
+  <div id="robotechPrintSheet">
+    <table class="ps-table ps-outer">
+      <tr>
+        <td colspan="5" style="text-align:center; font-size:16pt; font-weight:700; padding:14px 6px;" class="bb-2">Salary calculation Template</td>
+      </tr>
+      <tr>
+        <td colspan="2" rowspan="3" style="text-align:center; padding:8px;" class="br-2 bb-2">
+          <img id="printLogoImg" src="logo-removebg-preview.png" alt="Robotech Solutions" style="max-height:54px; margin:0 auto;"
+               onerror="this.style.display='none'; document.getElementById('printLogoFallback').style.display='block';" />
+          <div id="printLogoFallback" style="display:none; text-align:center;">
+            <div style="font-size:15pt; font-weight:800; letter-spacing:0.5px;">
+              <span style="color:#dc2626;">ROBOTECH</span> <span style="color:#111827;">SOLUTIONS</span>
+            </div>
+            <div style="font-size:9pt; color:#15803d; font-weight:700;">Tech Wizards</div>
+          </div>
+        </td>
+        <td style="text-align:right; font-weight:700;">Emp Name</td>
+        <td colspan="2" id="p_name" style="font-weight:700;"></td>
+      </tr>
+      <tr>
+        <td style="text-align:right; font-weight:700;">Employee ID #</td>
+        <td colspan="2" id="p_empId" style="font-weight:700;"></td>
+      </tr>
+      <tr>
+        <td style="text-align:right; font-weight:700;" class="bb-2">Joining Date</td>
+        <td colspan="2" id="p_doj" style="font-weight:700;" class="bb-2"></td>
+      </tr>
+      <tr>
+        <td colspan="2" style="text-align:right; border:none;">Salary Month and Year</td>
+        <td colspan="3" style="font-weight:700; border:none;">XXXXXXX</td>
+      </tr>
+      <tr>
+        <td colspan="2" style="text-align:right; border:none;">Total Days</td>
+        <td colspan="3" style="font-weight:700; border:none;">30</td>
+      </tr>
+      <tr>
+        <td colspan="2" style="text-align:right; border:none;">Salaried Days</td>
+        <td style="font-weight:700; border:none;">30</td>
+        <td style="text-align:center; border:1px solid #000;">OT Hours</td>
+        <td style="text-align:center; border:1px solid #000;">0</td>
+      </tr>
+      <tr>
+        <td colspan="2" style="text-align:right; border:none;" class="bb-2">LOP</td>
+        <td style="font-weight:700; border:none;" class="bb-2">0</td>
+        <td id="p_nsLblCell" style="text-align:center; border:none;" class="bb-2"></td>
+        <td id="p_nsValCell" style="text-align:center; border:none;" class="bb-2"></td>
+      </tr>
+      <tr>
+        <td id="p_grossVert" rowspan="9" class="ps-vertical br-2 bb-2" style="width:9%;">Gross Earning</td>
+        <th style="text-align:left; width:39%;">Salary Components</th>
+        <th style="text-align:left; width:20%;">FIXED</th>
+        <th style="text-align:left; width:20%;">EARNED</th>
+        <td id="p_grossRight" rowspan="9" class="bl-2 bb-2" style="width:12%;"></td>
+      </tr>
+      <tr><td>Basic</td><td id="p_basicF">0</td><td id="p_basicE">0</td></tr>
+      <tr><td>DA</td><td id="p_daF">0</td><td id="p_daE">0</td></tr>
+      <tr><td>HRA</td><td id="p_hraF">0</td><td id="p_hraE">0</td></tr>
+      <tr><td>Conveyance Allowance</td><td id="p_convF">0</td><td id="p_convE">0</td></tr>
+      <tr><td>Spl Allowance</td><td id="p_splF">0</td><td id="p_splE">0</td></tr>
+      <tr><td>Over Time</td><td></td><td id="p_ot">0</td></tr>
+      <tr id="p_nsRow" style="display:none;"><td>Night Shift Allowance</td><td></td><td id="p_nsAmt">0</td></tr>
+      <tr><td>Others if Any</td><td></td><td></td></tr>
+      <tr>
+        <td style="text-align:center; font-weight:700;" class="bb-2">Gross salary</td>
+        <td id="p_grossF" style="font-weight:700;" class="bb-2">0</td>
+        <td id="p_grossE" style="font-weight:700;" class="bb-2">0</td>
+      </tr>
+      <tr>
+        <td rowspan="5" class="ps-vertical br-2 bb-2">DEDUCTIONS</td>
+        <td>PF</td><td></td><td id="p_pf">0</td>
+        <td rowspan="6" class="bl-2 bb-2"></td>
+      </tr>
+      <tr><td>ESI</td><td></td><td>0</td></tr>
+      <tr><td>Income Tax</td><td></td><td>0</td></tr>
+      <tr><td>&nbsp;</td><td></td><td>0</td></tr>
+      <tr><td class="bb-2">Total Deduction</td><td class="bb-2"></td><td id="p_totDed" class="bb-2">0</td></tr>
+      <tr>
+        <td colspan="3" style="text-align:right; font-weight:700;" class="bb-2">Net Salary</td>
+        <td id="p_net" style="font-weight:700;" class="bb-2">0</td>
+      </tr>
+      <tr>
+        <td rowspan="5" class="ps-vertical br-2 bb-2">Employer<br>contribution</td>
+        <td>Employer PF</td><td></td><td id="p_erPf">0</td>
+        <td rowspan="7" class="bl-2 bb-2"></td>
+      </tr>
+      <tr><td>ESI</td><td></td><td>0</td></tr>
+      <tr><td>&nbsp;</td><td></td><td></td></tr>
+      <tr><td>&nbsp;</td><td></td><td></td></tr>
+      <tr><td class="bb-2">&nbsp;</td><td class="bb-2"></td><td class="bb-2"></td></tr>
+      <tr>
+        <td colspan="3" style="text-align:right; font-weight:700;">Monthly CTC</td>
+        <td id="p_mCtc" style="font-weight:700; text-align:center;">0</td>
+      </tr>
+      <tr>
+        <td colspan="3" style="text-align:right; font-weight:700;">Yearly CTC</td>
+        <td id="p_yCtc" style="font-weight:700; text-align:center;">0</td>
+      </tr>
+    </table>
+  </div>
+
+  <div class="watermark">DINESH S</div>
+
+  <script>
+    const STORAGE_KEY = 'recruittrack_candidates_v1';
+    const GS_URL_KEY = 'recruittrack_gs_url';
+    const AUTH_KEY = 'recruittrack_auth';
+    const STAGES = ['resume', 'screening', 'interview', 'documents', 'salary', 'offer', 'onboarding'];
+    const STAGE_LABELS = {
+      resume: '1. Resume Collection',
+      screening: '2. Screening',
+      interview: '3. Interview',
+      documents: '4. Documents',
+      salary: '5. Salary',
+      offer: '6. Offer Letter',
+      onboarding: '7. Onboarding'
+    };
+
+    let candidates = [];
+    let activeTab = 'dashboard';
+    let decisionFilter = 'all';
+
+    // AUTO-FORMAT HELPERS
+    function fmtDate(v) {
+      const s = String(v || '').trim();
+      if (!s || /^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+      const d = new Date(s);
+      return isNaN(d) ? s : new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    }
+    function fmtTime(v) {
+      const s = String(v || '').trim();
+      if (!s || /^\d{1,2}:\d{2}$/.test(s)) return s;
+      const d = new Date(s);
+      if (isNaN(d)) return s;
+      return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+    }
+    function fmtHike(v) {
+      const s = String(v || '').trim();
+      if (!s || s.includes('%')) return s;
+      const n = parseFloat(s);
+      return (!isNaN(n) && n > 0 && n <= 3) ? Math.round(n * 100) + '%' : (isNaN(n) ? s : s + '%');
+    }
+    function normalizeCandidate(c) {
+      return {
+        ...c,
+        date: fmtDate(c.date),
+        interviewDate: fmtDate(c.interviewDate),
+        interviewTime: fmtTime(c.interviewTime),
+        joiningDate: fmtDate(c.joiningDate),
+        hikePercent: fmtHike(c.hikePercent)
+      };
+    }
+
+    function loadCandidates() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+        candidates = Array.isArray(raw) ? raw.map(normalizeCandidate) : [];
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(candidates));
+      } catch (e) { candidates = []; }
+    }
+    function saveCandidates(pushCloud = true) {
+      candidates.sort((a, b) => String(a.date || '9999').localeCompare(String(b.date || '9999')));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(candidates));
+      updateCounts();
+      renderDashboard();
+      renderTable();
+      if (pushCloud) pushToGoogleSheet(true);
+      if (linkedExcelHandle) writeLinkedExcel();
+    }
+
+    // AUTH
+    function checkAuth() {
+      if (sessionStorage.getItem(AUTH_KEY) === '1') {
+        document.getElementById('loginGate').classList.add('hidden');
+        document.getElementById('mainApp').classList.remove('hidden');
+      }
+    }
+    document.getElementById('loginBtn').addEventListener('click', () => {
+      const u = document.getElementById('loginUser').value.trim();
+      const p = document.getElementById('loginPass').value;
+      if (u === 'Dinesh' && p === 'Dinesh@22') {
+        sessionStorage.setItem(AUTH_KEY, '1');
+        checkAuth();
+      } else {
+        document.getElementById('loginErr').classList.remove('hidden');
+      }
+    });
+    document.getElementById('logoutBtn').addEventListener('click', () => {
+      sessionStorage.removeItem(AUTH_KEY);
+      location.reload();
+    });
+
+    // TABS
+    function switchTab(tab) {
+      activeTab = tab;
+      document.querySelectorAll('.tab-btn').forEach(b => {
+        const isAct = b.dataset.tab === tab;
+        b.className = isAct
+          ? 'tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 text-white whitespace-nowrap'
+          : 'tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 whitespace-nowrap';
+      });
+      document.getElementById('dashboardView').classList.toggle('hidden', tab !== 'dashboard');
+      document.getElementById('tableView').classList.toggle('hidden', tab === 'dashboard');
+      renderTable();
+    }
+    document.querySelectorAll('.tab-btn').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
+
+    function filterDecision(dec) {
+      decisionFilter = dec;
+      switchTab('all');
+    }
+
+    function updateCounts() {
+      document.getElementById('cnt_all').textContent = candidates.length;
+      STAGES.forEach(st => {
+        const el = document.getElementById('cnt_' + st);
+        if (el) el.textContent = candidates.filter(c => (c.workflowStage || 'resume') === st).length;
+      });
+    }
+
+    function renderDashboard() {
+      const total = candidates.length;
+      const selected = candidates.filter(c => c.decision === 'Selected').length;
+      const hold = candidates.filter(c => c.decision === 'Hold').length;
+      const rejected = candidates.filter(c => c.decision === 'Rejected').length;
+      const interviews = candidates.filter(c => c.interviewDate).length;
+      const missing = candidates.filter(c => !c.phone || !c.currentSalary || !c.expectedSalary).length;
+
+      document.getElementById('kpiTotal').textContent = total;
+      document.getElementById('kpiInterviews').textContent = interviews;
+      document.getElementById('kpiRate').textContent = total ? Math.round((selected / total) * 100) + '%' : '0%';
+      document.getElementById('kpiSelectedSub').textContent = selected + ' selected';
+      document.getElementById('kpiAction').textContent = missing;
+      document.getElementById('decSelected').textContent = selected;
+      document.getElementById('decHold').textContent = hold;
+      document.getElementById('decRejected').textContent = rejected;
+
+      const dayVal = document.getElementById('funnelDay').value;
+      const monthVal = document.getElementById('funnelMonth').value;
+      const fBox = document.getElementById('funnelContainer');
+      fBox.innerHTML = STAGES.map(st => {
+        const list = candidates.filter(c => (c.workflowStage || 'resume') === st);
+        const dayCnt = dayVal ? list.filter(c => c.date === dayVal).length : 0;
+        const monCnt = monthVal ? list.filter(c => String(c.date || '').startsWith(monthVal)).length : 0;
+        const pct = total ? Math.round((list.length / total) * 100) : 0;
+        return `
+          <div class="cursor-pointer" onclick="switchTab('${st}')">
+            <div class="flex items-center justify-between text-xs mb-1">
+              <span class="font-semibold text-slate-700">${STAGE_LABELS[st]}</span>
+              <div class="flex items-center gap-2">
+                <span class="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 font-semibold">Day: ${dayCnt}</span>
+                <span class="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 font-semibold">Month: ${monCnt}</span>
+                <span class="font-extrabold w-6 text-right">${list.length}</span>
+              </div>
+            </div>
+            <div class="h-2 bg-slate-100 rounded-full overflow-hidden">
+              <div class="h-full bg-indigo-500 rounded-full" style="width:${pct}%"></div>
+            </div>
+          </div>`;
+      }).join('');
+
+      const sched = candidates.filter(c => c.interviewDate).sort((a, b) => a.interviewDate.localeCompare(b.interviewDate));
+      document.getElementById('scheduledInterviewsList').innerHTML = sched.length
+        ? sched.map(c => `
+          <div onclick="openDrawer('${c.id}')" class="p-3 rounded-xl border border-slate-200 hover:border-indigo-400 cursor-pointer flex items-center justify-between">
+            <div>
+              <p class="font-bold text-xs text-slate-900">${c.name || 'Unnamed'}</p>
+              <p class="text-[11px] text-slate-500">${c.position || ''}</p>
+            </div>
+            <div class="text-right">
+              <p class="text-xs font-bold text-indigo-700">${c.interviewDate}</p>
+              <p class="text-[11px] text-slate-500">${c.interviewTime || ''}</p>
+            </div>
+          </div>`).join('')
+        : '<p class="text-xs text-slate-400">No interviews scheduled yet.</p>';
+    }
+
+    document.getElementById('funnelDay').addEventListener('change', renderDashboard);
+    document.getElementById('funnelMonth').addEventListener('change', renderDashboard);
+
+    function renderTable() {
+      const q = (document.getElementById('searchInput').value || '').toLowerCase();
+      const filtered = candidates.filter(c => {
+        if (activeTab !== 'dashboard' && activeTab !== 'all' && (c.workflowStage || 'resume') !== activeTab) return false;
+        if (decisionFilter === 'missing' && (c.phone && c.currentSalary && c.expectedSalary)) return false;
+        if (decisionFilter === 'scheduled' && !c.interviewDate) return false;
+        if (decisionFilter === 'complete' && (!c.phone || !c.currentSalary || !c.expectedSalary)) return false;
+        if (['Selected', 'Hold', 'Rejected'].includes(decisionFilter) && c.decision !== decisionFilter) return false;
+        if (q && !`${c.name} ${c.phone} ${c.position} ${c.employer}`.toLowerCase().includes(q)) return false;
+        return true;
+      });
+      document.getElementById('candidatesTbody').innerHTML = filtered.map((c, idx) => `
+        <tr class="hover:bg-slate-50">
+          <td class="px-3 py-2.5 text-slate-500">${idx + 1}</td>
+          <td class="px-3 py-2.5 whitespace-nowrap">${c.date || ''}</td>
+          <td class="px-3 py-2.5 font-bold text-slate-900 whitespace-nowrap">${c.name || ''}</td>
+          <td class="px-3 py-2.5">${c.employer || ''}</td>
+          <td class="px-3 py-2.5">${c.position || ''}</td>
+          <td class="px-3 py-2.5 whitespace-nowrap">${c.phone || ''}</td>
+          <td class="px-3 py-2.5">${c.currentSalary || ''}</td>
+          <td class="px-3 py-2.5">${c.expectedSalary || ''}</td>
+          <td class="px-3 py-2.5 font-bold text-emerald-700">${c.hikePercent || ''}</td>
+          <td class="px-3 py-2.5">${c.willingLocations || c.location || ''}</td>
+          <td class="px-3 py-2.5 font-semibold text-indigo-700">${c.currentSkillLevel || c.skills || ''}</td>
+          <td class="px-3 py-2.5 whitespace-nowrap">${c.interviewDate || ''}</td>
+          <td class="px-3 py-2.5 text-right">
+            <button onclick="openDrawer('${c.id}')" class="px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100 font-semibold">Edit</button>
+          </td>
+        </tr>`).join('');
+    }
+    document.getElementById('searchInput').addEventListener('input', renderTable);
+    document.querySelectorAll('.flt-btn').forEach(b => b.addEventListener('click', () => {
+      decisionFilter = b.dataset.flt;
+      document.querySelectorAll('.flt-btn').forEach(x => x.classList.remove('bg-white', 'shadow-sm'));
+      b.classList.add('bg-white', 'shadow-sm');
+      renderTable();
+    }));
+
+    // EXCEL RESUME FOLDER PATH
+    const RESUME_FOLDER_KEY = 'recruittrack_resume_folder';
+    const resumeFolderInput = document.getElementById('resumeFolderInput');
+    if (resumeFolderInput) {
+      resumeFolderInput.value = localStorage.getItem(RESUME_FOLDER_KEY) || '';
+      document.getElementById('saveResumeFolderBtn').addEventListener('click', () => {
+        localStorage.setItem(RESUME_FOLDER_KEY, resumeFolderInput.value.trim());
+      });
+    }
+
+    // DRAWER LOGIC
+    function openNewCandidate(prefill = {}) {
+      const id = 'c_' + Date.now();
+      candidates.push(normalizeCandidate({
+        id,
+        date: new Date().toISOString().slice(0, 10),
+        workflowStage: 'resume',
+        decision: 'Pending',
+        ...prefill
+      }));
+      saveCandidates(false);
+      openDrawer(id);
+    }
+    document.getElementById('addCandidateBtn').addEventListener('click', () => openNewCandidate());
+
+    function openDrawer(id) {
+      const c = candidates.find(x => x.id === id);
+      if (!c) return;
+      document.getElementById('f_id').value = c.id;
+      document.getElementById('f_date').value = c.date || '';
+      document.getElementById('f_phone').value = c.phone || '';
+      document.getElementById('f_name').value = c.name || '';
+      document.getElementById('f_position').value = c.position || '';
+      document.getElementById('f_employer').value = c.employer || '';
+      document.getElementById('f_customerSite').value = c.customerSite || '';
+      document.getElementById('f_siteLocation').value = c.siteLocation || '';
+      document.getElementById('f_education').value = c.education || '';
+      document.getElementById('f_expEms').value = c.expEms || '';
+      document.getElementById('f_expOther').value = c.expOther || '';
+      document.getElementById('f_experience').value = c.experience || '';
+      document.getElementById('f_currentSalary').value = c.currentSalary || '';
+      document.getElementById('f_expectedSalary').value = c.expectedSalary || '';
+      document.getElementById('f_hikePercent').value = c.hikePercent || '';
+      document.getElementById('f_noticePeriod').value = c.noticePeriod || '';
+      document.getElementById('f_interviewDate').value = c.interviewDate || '';
+      document.getElementById('f_interviewTime').value = c.interviewTime || '';
+      document.getElementById('f_currentSkillLevel').value = c.currentSkillLevel || '';
+      document.getElementById('f_skills').value = c.skills || '';
+      document.getElementById('f_workflowStage').value = c.workflowStage || 'resume';
+      document.getElementById('f_decision').value = c.decision || 'Pending';
+      document.getElementById('f_resignationReason').value = c.resignationReason || '';
+      document.getElementById('f_remarks').value = c.remarks || '';
+
+      const locs = (c.willingLocations || c.location || '').split(',').map(s => s.trim());
+      document.querySelectorAll('.loc-chk').forEach(chk => { chk.checked = locs.includes(chk.value); });
+
+      document.getElementById('candidateDrawer').classList.remove('hidden');
+    }
+    document.getElementById('closeDrawerBtn').addEventListener('click', () => document.getElementById('candidateDrawer').classList.add('hidden'));
+
+    // EMS + OTHER EXPERIENCE AUTO SUM
+    function calcTotalExp() {
+      const e = parseFloat(document.getElementById('f_expEms').value) || 0;
+      const o = parseFloat(document.getElementById('f_expOther').value) || 0;
+      const tot = +(e + o).toFixed(1);
+      document.getElementById('f_experience').value = tot > 0 ? tot + ' Years' : '';
+    }
+    document.getElementById('f_expEms').addEventListener('input', calcTotalExp);
+    document.getElementById('f_expOther').addEventListener('input', calcTotalExp);
+
+    // HIKE % AUTO CALC
+    function calcHike() {
+      const cur = parseFloat(document.getElementById('f_currentSalary').value) || 0;
+      const exp = parseFloat(document.getElementById('f_expectedSalary').value) || 0;
+      if (cur > 0 && exp > 0) {
+        document.getElementById('f_hikePercent').value = Math.round(((exp - cur) / cur) * 100) + '%';
+      }
+    }
+    document.getElementById('f_currentSalary').addEventListener('input', calcHike);
+    document.getElementById('f_expectedSalary').addEventListener('input', calcHike);
+
+    // CUSTOM SKILL + ADD
+    function syncSkillChecks() {
+      const checked = Array.from(document.querySelectorAll('.skill-chk:checked')).map(ch => {
+        const lvl = document.querySelector(`.skill-lvl[data-skill="${ch.value}"]`).value;
+        return `${ch.value} (${lvl})`;
+      });
+      const existing = document.getElementById('f_skills').value.split(',').map(s => s.trim()).filter(Boolean)
+        .filter(s => !/^(PLC|CCD|Robo|Laser)\s*\(/i.test(s));
+      document.getElementById('f_skills').value = [...checked, ...existing].join(', ');
+    }
+    document.querySelectorAll('.skill-chk, .skill-lvl').forEach(el => el.addEventListener('change', syncSkillChecks));
+    document.getElementById('addCustomSkillBtn').addEventListener('click', () => {
+      const name = document.getElementById('customSkillName').value.trim();
+      const lvl = document.getElementById('customSkillLevel').value;
+      if (!name) return;
+      const cur = document.getElementById('f_skills').value.trim();
+      document.getElementById('f_skills').value = cur ? `${cur}, ${name} (${lvl})` : `${name} (${lvl})`;
+      document.getElementById('customSkillName').value = '';
+    });
+
+    document.getElementById('drawerSaveBtn').addEventListener('click', () => {
+      const id = document.getElementById('f_id').value;
+      const idx = candidates.findIndex(x => x.id === id);
+      if (idx === -1) return;
+      const locs = Array.from(document.querySelectorAll('.loc-chk:checked')).map(ch => ch.value).join(', ');
+      candidates[idx] = normalizeCandidate({
+        ...candidates[idx],
+        date: document.getElementById('f_date').value,
+        phone: document.getElementById('f_phone').value.trim(),
+        name: document.getElementById('f_name').value.trim(),
+        position: document.getElementById('f_position').value.trim(),
+        employer: document.getElementById('f_employer').value.trim(),
+        customerSite: document.getElementById('f_customerSite').value.trim(),
+        siteLocation: document.getElementById('f_siteLocation').value,
+        willingLocations: locs,
+        location: locs,
+        education: document.getElementById('f_education').value.trim(),
+        expEms: document.getElementById('f_expEms').value.trim(),
+        expOther: document.getElementById('f_expOther').value.trim(),
+        experience: document.getElementById('f_experience').value.trim(),
+        currentSalary: document.getElementById('f_currentSalary').value.trim(),
+        expectedSalary: document.getElementById('f_expectedSalary').value.trim(),
+        hikePercent: document.getElementById('f_hikePercent').value.trim(),
+        noticePeriod: document.getElementById('f_noticePeriod').value.trim(),
+        interviewDate: document.getElementById('f_interviewDate').value,
+        interviewTime: document.getElementById('f_interviewTime').value,
+        currentSkillLevel: document.getElementById('f_currentSkillLevel').value,
+        skills: document.getElementById('f_skills').value.trim(),
+        workflowStage: document.getElementById('f_workflowStage').value,
+        decision: document.getElementById('f_decision').value,
+        resignationReason: document.getElementById('f_resignationReason').value.trim(),
+        remarks: document.getElementById('f_remarks').value.trim()
+      });
+      saveCandidates(true);
+      document.getElementById('candidateDrawer').classList.add('hidden');
+    });
+
+    document.getElementById('deleteCandidateBtn').addEventListener('click', () => {
+      const id = document.getElementById('f_id').value;
+      candidates = candidates.filter(x => x.id !== id);
+      saveCandidates(true);
+      document.getElementById('candidateDrawer').classList.add('hidden');
+    });
+
+    document.getElementById('clearAllBtn').addEventListener('click', () => {
+      candidates = [];
+      saveCandidates(false);
+    });
+
+    // EXCEL EXPORT / IMPORT & LOCAL AUTO-SYNC
+    let linkedExcelHandle = null;
+
+    function buildCandidatesWorkbook() {
+      const baseFolder = (localStorage.getItem(RESUME_FOLDER_KEY) || 'D:\\Resume\\').trim().replace(/[\\/]*$/, '\\');
+      const exportRows = candidates.map((c, idx) => ({
+        'Sl.No': idx + 1,
+        'ID': c.id || '',
+        'Date': c.date || '',
+        'Name': c.name || '',
+        'Current Employer': c.employer || '',
+        'Education Details': c.education || '',
+        'Position': c.position || '',
+        'Phone No': c.phone || '',
+        'Remarks': c.remarks || '',
+        'Current Take Home': c.currentSalary || '',
+        'Expected Take Home': c.expectedSalary || '',
+        'Hike %': c.hikePercent || '',
+        'Willing Location': c.willingLocations || c.location || '',
+        'Current Skill Level': c.currentSkillLevel || '',
+        'Interview Date': c.interviewDate || '',
+        'Interview Time': c.interviewTime || '',
+        'Notice Period': c.noticePeriod || '',
+        'Resume': String(c.resumeName || '').trim(),
+        'Customer Site': c.customerSite || '',
+        'Site Location': c.siteLocation || '',
+        'Key Skills': c.skills || '',
+        'Reason for Resignation': c.resignationReason || '',
+        'Exp EMS': c.expEms || '',
+        'Exp Other': c.expOther || '',
+        'Total Experience': c.experience || '',
+        'Workflow Stage': c.workflowStage || 'resume',
+        'Decision': c.decision || 'Pending'
+      }));
+      const ws = XLSX.utils.json_to_sheet(exportRows);
+
+      // Attach REAL clickable hyperlinks directly to the Resume column (Column R, index 17)
+      candidates.forEach((c, idx) => {
+        const fileName = String(c.resumeName || '').trim();
+        if (!fileName) return;
+        const cellRef = XLSX.utils.encode_cell({ r: idx + 1, c: 17 });
+        let target = fileName;
+        if (!/^https?:\/\//i.test(fileName)) {
+          const m = String(c.date || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+          const dateFolder = m ? `${m[3]}-${m[2]}-${m[1]}\\` : '';
+          target = `${baseFolder}${dateFolder}${fileName}`;
+        }
+        const safeTarget = target.replace(/"/g, '""');
+        const safeLabel = fileName.replace(/"/g, '""');
+        ws[cellRef] = {
+          t: 's',
+          v: fileName,
+          f: `HYPERLINK("${safeTarget}","${safeLabel}")`,
+          l: { Target: target, Tooltip: `Open ${fileName}` }
+        };
+      });
+
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Candidates');
+      return wb;
+    }
+
+    function updateExcelSyncUI() {
+      const dot = document.getElementById('excelSyncDot');
+      const lbl = document.getElementById('excelSyncLabel');
+      const unlinkBtn = document.getElementById('unlinkExcelBtn');
+      if (linkedExcelHandle) {
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-500';
+        lbl.textContent = 'Synced: ' + linkedExcelHandle.name;
+        unlinkBtn.classList.remove('hidden');
+      } else {
+        dot.className = 'w-2 h-2 rounded-full bg-slate-400';
+        lbl.textContent = 'Excel: Not Linked';
+        unlinkBtn.classList.add('hidden');
+      }
+    }
+
+    async function writeLinkedExcel() {
+      if (!linkedExcelHandle) return;
+      try {
+        const wb = buildCandidatesWorkbook();
+        const data = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+        const writable = await linkedExcelHandle.createWritable();
+        await writable.write(data);
+        await writable.close();
+      } catch (e) {
+        console.error('Excel auto-sync failed:', e);
+      }
+    }
+
+    document.getElementById('linkExcelBtn').addEventListener('click', async () => {
+      if (!window.showOpenFilePicker) {
+        gsStatus.textContent = 'Use Chrome/Edge to link a local Excel file.';
+        cloudModal.classList.remove('hidden');
+        return;
+      }
+      try {
+        const [handle] = await window.showOpenFilePicker({
+          types: [{ description: 'Excel Files', accept: { 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['.xlsx'] } }]
+        });
+        linkedExcelHandle = handle;
+        updateExcelSyncUI();
+        await writeLinkedExcel();
+      } catch (e) {}
+    });
+
+    document.getElementById('newExcelBtn').addEventListener('click', async () => {
+      if (!window.showSaveFilePicker) {
+        gsStatus.textContent = 'Use Chrome/Edge to create a linked Excel file.';
+        cloudModal.classList.remove('hidden');
+        return;
+      }
+      try {
+        const handle = await window.showSaveFilePicker({
+          suggestedName: 'Recruitment_Tracker.xlsx',
+          types: [{ description: 'Excel Files', accept: { 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['.xlsx'] } }]
+        });
+        linkedExcelHandle = handle;
+        updateExcelSyncUI();
+        await writeLinkedExcel();
+      } catch (e) {}
+    });
+
+    document.getElementById('unlinkExcelBtn').addEventListener('click', () => {
+      linkedExcelHandle = null;
+      updateExcelSyncUI();
+    });
+
+    document.getElementById('exportExcelBtn').addEventListener('click', () => {
+      const wb = buildCandidatesWorkbook();
+      XLSX.writeFile(wb, 'RecruitTrack_Candidates.xlsx');
+    });
+    document.getElementById('excelImportInput').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const wb = XLSX.read(ev.target.result, { type: 'binary' });
+        const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]]);
+        candidates = rows.map((r, i) => normalizeCandidate({
+          id: r.ID || r.id || ('imp_' + Date.now() + '_' + i),
+          date: r.Date || r.date || '',
+          name: r.Name || r.name || '',
+          employer: r['Current Employer'] || r.employer || '',
+          position: r.Position || r.position || '',
+          phone: r['Phone No'] || r.phone || '',
+          currentSalary: r['Current Take Home'] || r.currentSalary || '',
+          expectedSalary: r['Expected Take Home'] || r.expectedSalary || '',
+          hikePercent: r['Hike %'] || r.hikePercent || '',
+          willingLocations: r['Willing Location'] || r.willingLocations || '',
+          currentSkillLevel: r['Current Skill Level'] || r.currentSkillLevel || '',
+          interviewDate: r['Interview Date'] || r.interviewDate || '',
+          interviewTime: r['Interview Time'] || r.interviewTime || '',
+          workflowStage: r['Workflow Stage'] || r.workflowStage || 'resume',
+          decision: r.Decision || r.decision || 'Pending'
+        }));
+        saveCandidates(true);
+      };
+      reader.readAsBinaryString(file);
+    });
+
+    // GOOGLE SHEET CLOUD SYNC
+    const cloudModal = document.getElementById('cloudSyncModal');
+    const gsUrlInput = document.getElementById('gsWebAppUrl');
+    const gsStatus = document.getElementById('gsStatusMsg');
+    document.getElementById('openCloudSyncBtn').addEventListener('click', () => {
+      gsUrlInput.value = localStorage.getItem(GS_URL_KEY) || '';
+      cloudModal.classList.remove('hidden');
+    });
+    document.getElementById('closeCloudModalBtn').addEventListener('click', () => cloudModal.classList.add('hidden'));
+    document.getElementById('gsSaveUrlBtn').addEventListener('click', () => {
+      localStorage.setItem(GS_URL_KEY, gsUrlInput.value.trim());
+      gsStatus.textContent = 'Web App URL saved.';
+    });
+
+    async function pullFromGoogleSheet() {
+      const url = (localStorage.getItem(GS_URL_KEY) || '').trim();
+      if (!url) { gsStatus.textContent = 'Please save your Web App URL first.'; return; }
+      gsStatus.textContent = 'Pulling from Google Sheet...';
+      try {
+        const res = await fetch(url);
+        const data = await res.json();
+        if (!Array.isArray(data)) throw new Error(data.error || 'Invalid response');
+        candidates = data.map(normalizeCandidate);
+        saveCandidates(false);
+        gsStatus.textContent = `Pulled ${candidates.length} candidates from Google Sheet.`;
+      } catch (e) { gsStatus.textContent = 'Pull error: ' + e.message; }
+    }
+    async function pushToGoogleSheet(silent = false) {
+      const url = (localStorage.getItem(GS_URL_KEY) || '').trim();
+      if (!url) return;
+      if (!silent) gsStatus.textContent = 'Syncing to Google Sheet...';
+      try {
+        await fetch(url, { method: 'POST', mode: 'no-cors', body: JSON.stringify(candidates) });
+        if (!silent) gsStatus.textContent = `Synced ${candidates.length} candidates to Google Sheet.`;
+      } catch (e) { if (!silent) gsStatus.textContent = 'Push error: ' + e.message; }
+    }
+    document.getElementById('gsPullBtn').addEventListener('click', pullFromGoogleSheet);
+    document.getElementById('gsPushBtn').addEventListener('click', () => pushToGoogleSheet(false));
+
+    // SALARY CALCULATOR & PRINT
+    function openSalaryModal() {
+      document.getElementById('sal_name').value = document.getElementById('f_name').value || '';
+      recalcSalary('gross');
+      document.getElementById('salaryModal').classList.remove('hidden');
+    }
+    document.getElementById('openSalaryModalBtn').addEventListener('click', openSalaryModal);
+    document.getElementById('drawerSalaryBtn').addEventListener('click', openSalaryModal);
+    document.getElementById('closeSalaryModalBtn').addEventListener('click', () => document.getElementById('salaryModal').classList.add('hidden'));
+    document.getElementById('cancelSalaryBtn').addEventListener('click', () => document.getElementById('salaryModal').classList.add('hidden'));
+
+    function recalcSalary(source = 'gross') {
+      const pfMode = document.querySelector('input[name="pfMode"]:checked').value;
+      const empPf = pfMode === 'both' ? 6250 : 3000;
+      const erPf = pfMode === 'both' ? 0 : 3250;
+      const ot = parseFloat(document.getElementById('sal_ot').value) || 0;
+      const nsEnabled = document.getElementById('sal_nightShiftChk').checked;
+      document.getElementById('sal_nightShiftBox').classList.toggle('hidden', !nsEnabled);
+      const nsAmt = nsEnabled ? (parseFloat(document.getElementById('sal_nightShiftAmt').value) || 0) : 0;
+
+      let gross = parseFloat(document.getElementById('sal_gross').value) || 0;
+      if (source === 'net') gross = (parseFloat(document.getElementById('sal_net').value) || 0) + empPf - ot - nsAmt;
+      if (source === 'ctc') gross = (parseFloat(document.getElementById('sal_ctc').value) || 0) - erPf - ot - nsAmt;
+      gross = Math.max(0, Math.round(gross));
+
+      const basic = Math.round(gross * 0.50);
+      const da = Math.round(gross * 0.15);
+      const hra = Math.round(gross * 0.20);
+      const conv = Math.round(gross * 0.05);
+      const spl = gross - (basic + da + hra + conv);
+      const net = gross + ot + nsAmt - empPf;
+      const mCtc = gross + ot + nsAmt + erPf;
+      const yCtc = mCtc * 12;
+
+      if (source !== 'gross') document.getElementById('sal_gross').value = gross;
+      if (source !== 'net') document.getElementById('sal_net').value = net;
+      if (source !== 'ctc') document.getElementById('sal_ctc').value = mCtc;
+
+      document.getElementById('s_basic').textContent = basic;
+      document.getElementById('s_da').textContent = da;
+      document.getElementById('s_hra').textContent = hra;
+      document.getElementById('s_conv').textContent = conv;
+      document.getElementById('s_spl').textContent = spl;
+      document.getElementById('s_empPf').textContent = empPf;
+      document.getElementById('s_erPf').textContent = erPf;
+      document.getElementById('s_yearly').textContent = yCtc;
+
+      // POPULATE PRINT TEMPLATE
+      document.getElementById('p_name').textContent = document.getElementById('sal_name').value || '';
+      document.getElementById('p_empId').textContent = document.getElementById('sal_empId').value || 'RBSXXXX';
+      document.getElementById('p_doj').textContent = document.getElementById('sal_doj').value || '';
+      document.getElementById('p_basicF').textContent = basic; document.getElementById('p_basicE').textContent = basic;
+      document.getElementById('p_daF').textContent = da; document.getElementById('p_daE').textContent = da;
+      document.getElementById('p_hraF').textContent = hra; document.getElementById('p_hraE').textContent = hra;
+      document.getElementById('p_convF').textContent = conv; document.getElementById('p_convE').textContent = conv;
+      document.getElementById('p_splF').textContent = spl; document.getElementById('p_splE').textContent = spl;
+      document.getElementById('p_ot').textContent = ot;
+      document.getElementById('p_nsRow').style.display = nsEnabled ? '' : 'none';
+      document.getElementById('p_grossVert').rowSpan = nsEnabled ? 10 : 9;
+      document.getElementById('p_grossRight').rowSpan = nsEnabled ? 10 : 9;
+      document.getElementById('p_nsAmt').textContent = nsAmt;
+      document.getElementById('p_nsLblCell').style.border = nsEnabled ? '1px solid #000' : 'none';
+      document.getElementById('p_nsValCell').style.border = nsEnabled ? '1px solid #000' : 'none';
+      document.getElementById('p_nsLblCell').textContent = nsEnabled ? 'Night Shift' : '';
+      document.getElementById('p_nsValCell').textContent = nsEnabled ? '0' : '';
+      document.getElementById('p_grossF').textContent = gross;
+      document.getElementById('p_grossE').textContent = gross + ot + nsAmt;
+      document.getElementById('p_pf').textContent = empPf;
+      document.getElementById('p_totDed').textContent = empPf;
+      document.getElementById('p_net').textContent = net;
+      document.getElementById('p_erPf').textContent = erPf;
+      document.getElementById('p_mCtc').textContent = mCtc;
+      document.getElementById('p_yCtc').textContent = yCtc;
+    }
+
+    document.getElementById('sal_gross').addEventListener('input', () => recalcSalary('gross'));
+    document.getElementById('sal_net').addEventListener('input', () => recalcSalary('net'));
+    document.getElementById('sal_ctc').addEventListener('input', () => recalcSalary('ctc'));
+    document.getElementById('sal_ot').addEventListener('input', () => recalcSalary('gross'));
+    document.getElementById('sal_nightShiftChk').addEventListener('change', () => recalcSalary('gross'));
+    document.getElementById('sal_nightShiftAmt').addEventListener('input', () => recalcSalary('gross'));
+    document.querySelectorAll('input[name="pfMode"]').forEach(r => r.addEventListener('change', () => recalcSalary('gross')));
+    document.getElementById('printSalaryBtn').addEventListener('click', () => { recalcSalary('gross'); window.print(); });
+
+    // INIT
+    (function initGalaxy() {
+      const canvas = document.getElementById('galaxyCanvas');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      let w, h, stars = [];
+      function resize() {
+        w = canvas.width = window.innerWidth;
+        h = canvas.height = window.innerHeight;
+      }
+      window.addEventListener('resize', resize);
+      resize();
+      for (let i = 0; i < 220; i++) {
+        const arm = i % 3;
+        const r = Math.random() * Math.min(w, h) * 0.65;
+        const angle = (arm * ((Math.PI * 2) / 3)) + (r * 0.008) + (Math.random() - 0.5) * 0.5;
+        stars.push({
+          r, angle,
+          speed: 0.0008 + Math.random() * 0.0012,
+          size: Math.random() * 2 + 0.5,
+          color: i % 5 === 0 ? '#a5b4fc' : (i % 7 === 0 ? '#67e8f9' : '#f8fafc')
+        });
+      }
+      function draw() {
+        if (document.getElementById('loginGate').classList.contains('hidden')) return;
+        ctx.fillStyle = 'rgba(2, 6, 23, 0.28)';
+        ctx.fillRect(0, 0, w, h);
+        const cx = w / 2, cy = h / 2;
+        for (const s of stars) {
+          s.angle += s.speed;
+          const x = cx + Math.cos(s.angle) * s.r;
+          const y = cy + Math.sin(s.angle) * s.r * 0.58;
+          ctx.beginPath();
+          ctx.arc(x, y, s.size, 0, Math.PI * 2);
+          ctx.fillStyle = s.color;
+          ctx.fill();
+        }
+        requestAnimationFrame(draw);
+      }
+      draw();
+    })();
+
+    loadCandidates();
+    updateCounts();
+    renderDashboard();
+    checkAuth();
+  </script>
+</body>
+</html>
